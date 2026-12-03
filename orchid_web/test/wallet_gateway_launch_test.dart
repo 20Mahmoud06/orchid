@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ORCHID/features/payment/cubit/paymob_payment_cubit.dart';
 import 'package:ORCHID/features/payment/data/kashier_payment_repository.dart';
 import 'package:ORCHID/features/payment/data/paymob_checkout_launcher.dart';
+import 'package:ORCHID/features/payment/data/wallet_payment_tab.dart';
 import 'package:ORCHID/features/payment/data/paymob_payment_repository.dart';
 import 'package:ORCHID/features/payment/models/paymob_payment.dart';
 import 'package:ORCHID/features/payment/view/screens/payment_pending_screen.dart';
@@ -36,20 +37,40 @@ class _FakePaymobRepository extends PaymobPaymentRepository {
 }
 
 class _FakeKashierRepository extends KashierPaymentRepository {
+  _FakeKashierRepository({this.checkoutUrl = _walletUrl});
+
+  final String checkoutUrl;
   int createCalls = 0;
+  bool fail = false;
 
   @override
   Future<PaymentCheckout> createCheckout(String orderId) async {
     createCalls += 1;
+    if (fail) throw const PaymentException('session failed');
     return PaymentCheckout(
       attemptId: 'kashier-attempt-1',
       orderId: orderId,
-      checkoutUrl: _walletUrl,
+      checkoutUrl: checkoutUrl,
       amountCents: 12000,
       currency: 'EGP',
       reused: createCalls > 1,
     );
   }
+}
+
+class _FakeWalletPaymentTab implements WalletPaymentTab {
+  final navigatedUrls = <String>[];
+  int closeCalls = 0;
+  bool navigationSucceeds = true;
+
+  @override
+  bool navigateTo(String checkoutUrl) {
+    navigatedUrls.add(checkoutUrl);
+    return navigationSucceeds;
+  }
+
+  @override
+  void close() => closeCalls++;
 }
 
 PaymentSnapshot _snapshot({
@@ -73,6 +94,7 @@ void main() {
 
   tearDown(() {
     paymobCheckoutLauncherOverride = null;
+    walletPaymentTabOpenerOverride = null;
     hostedCheckoutNeedsUserGesture = false;
     TestHarness.tearDown();
   });
@@ -148,6 +170,100 @@ void main() {
       expect(find.text('OPEN WALLET PAGE'), findsNothing);
     },
   );
+
+  testWidgets(
+    'a prepared synchronous Wallet tab is reused for the trusted session URL',
+    (tester) async {
+      hostedCheckoutNeedsUserGesture = true;
+      final tab = _FakeWalletPaymentTab();
+      final launches = <String>[];
+      paymobCheckoutLauncherOverride = (url) async {
+        launches.add(url);
+        return true;
+      };
+
+      final cubit = PaymobPaymentCubit(
+        repository: _FakePaymobRepository(_snapshot()),
+        kashierRepository: _FakeKashierRepository(),
+      );
+      addTearDown(cubit.close);
+
+      await pumpScreen(
+        tester,
+        cubit: cubit,
+        args: PaymentPendingArgs(
+          orderId: _orderId,
+          orderCode: 'ORD-100',
+          paymentMethod: 'wallet',
+          autoStart: true,
+          walletPaymentTab: tab,
+        ),
+      );
+
+      expect(tab.navigatedUrls, [_walletUrl]);
+      expect(tab.closeCalls, 0);
+      expect(launches, isEmpty, reason: 'must reuse the one opened tab');
+      expect(find.text('OPEN WALLET PAGE'), findsNothing);
+    },
+  );
+
+  testWidgets('invalid or absent Kashier URL never navigates the tab', (
+    tester,
+  ) async {
+    hostedCheckoutNeedsUserGesture = true;
+    final tab = _FakeWalletPaymentTab();
+    final paymob = _FakePaymobRepository(_snapshot());
+    final kashier = _FakeKashierRepository(checkoutUrl: '');
+    final cubit = PaymobPaymentCubit(
+      repository: paymob,
+      kashierRepository: kashier,
+    );
+    addTearDown(cubit.close);
+
+    await pumpScreen(
+      tester,
+      cubit: cubit,
+      args: PaymentPendingArgs(
+        orderId: _orderId,
+        orderCode: 'ORD-100',
+        paymentMethod: 'wallet',
+        autoStart: true,
+        walletPaymentTab: tab,
+      ),
+    );
+
+    expect(tab.navigatedUrls, isEmpty);
+    expect(tab.closeCalls, 1);
+    expect(find.text('OPEN WALLET PAGE'), findsOneWidget);
+  });
+
+  testWidgets('Kashier session failure closes the unused Wallet tab', (
+    tester,
+  ) async {
+    hostedCheckoutNeedsUserGesture = true;
+    final tab = _FakeWalletPaymentTab();
+    final kashier = _FakeKashierRepository()..fail = true;
+    final cubit = PaymobPaymentCubit(
+      repository: _FakePaymobRepository(_snapshot()),
+      kashierRepository: kashier,
+    );
+    addTearDown(cubit.close);
+
+    await pumpScreen(
+      tester,
+      cubit: cubit,
+      args: PaymentPendingArgs(
+        orderId: _orderId,
+        orderCode: 'ORD-100',
+        paymentMethod: 'wallet',
+        autoStart: true,
+        walletPaymentTab: tab,
+      ),
+    );
+
+    expect(tab.navigatedUrls, isEmpty);
+    expect(tab.closeCalls, 1);
+  });
 
   testWidgets(
     'resuming an order whose Kashier session is still open asks the backend '

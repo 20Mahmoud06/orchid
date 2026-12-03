@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:ORCHID/features/payment/view/widgets/payment_pending/payment_pending_args.dart';
+import 'package:ORCHID/features/payment/data/wallet_payment_tab.dart';
 import 'package:flutter/material.dart';
 import '../../core/app_keys.dart';
 import '../../core/router/app_routes.dart';
@@ -20,8 +21,13 @@ Future<void> submitCheckoutAndConfirm(
   BuildContext context, {
   required String paymentMethod,
   String? walletPhone,
+  WalletPaymentTab? walletPaymentTab,
 }) async {
-  if (!_checkoutSubmissionGuard.tryAcquire()) return;
+  if (!_checkoutSubmissionGuard.tryAcquire()) {
+    walletPaymentTab?.close();
+    return;
+  }
+  var walletTabTransferred = false;
   final messenger = scaffoldMessengerKey.currentState;
   CheckoutCubit.instance.setPaymentMethod(paymentMethod);
 
@@ -62,8 +68,12 @@ Future<void> submitCheckoutAndConfirm(
           autoStart: !placed.isRecovery,
           recoveredOrder: placed.isRecovery,
           ownerId: placed.ownerId,
+          walletPaymentTab: placed.paymentMethod == 'wallet'
+              ? walletPaymentTab
+              : null,
         ),
       );
+      walletTabTransferred = placed.paymentMethod == 'wallet';
       return;
     }
 
@@ -102,6 +112,7 @@ Future<void> submitCheckoutAndConfirm(
       );
     }
   } finally {
+    if (!walletTabTransferred) walletPaymentTab?.close();
     _checkoutSubmissionGuard.release();
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/app_keys.dart';
@@ -9,6 +11,7 @@ import '../../../../features/auth/cubit/auth_cubit.dart';
 import '../../../../features/checkout/checkout_flow.dart';
 import '../../../../features/checkout/cubit/checkout_cubit.dart';
 import '../../../../features/payment/data/paymob_payment_repository.dart';
+import '../../../../features/payment/data/wallet_payment_tab.dart';
 import '../../../../features/payment/models/existing_order_payment_args.dart';
 import '../../../../features/payment/view/widgets/payment_pending/payment_pending_args.dart';
 import '../../../../shared/widgets/app_snack_bar.dart';
@@ -53,6 +56,7 @@ class _MyWalletScreenState extends State<MyWalletScreen> {
   bool manualProviderOverride = false;
   bool phoneError = false;
   bool _submitting = false;
+  bool _walletConfirmationInProgress = false;
 
   PaymobPaymentRepository get _repository =>
       widget.paymentRepository ?? const PaymobPaymentRepository();
@@ -139,14 +143,18 @@ class _MyWalletScreenState extends State<MyWalletScreen> {
   Future<void> _continueExistingOrderWallet(
     ExistingOrderPaymentArgs existing,
     String walletPhone,
+    WalletPaymentTab? walletPaymentTab,
   ) async {
     if (_submitting ||
         (existing.ownerId != null &&
             Supabase.instance.client.auth.currentUser?.id !=
                 existing.ownerId)) {
+      walletPaymentTab?.close();
+      _walletConfirmationInProgress = false;
       return;
     }
     _submitting = true;
+    var walletTabTransferred = false;
     final messenger = scaffoldMessengerKey.currentState;
     final loadingDialog = OwnedLoadingDialog.show(context);
 
@@ -172,8 +180,10 @@ class _MyWalletScreenState extends State<MyWalletScreen> {
           autoStart: true,
           returnToPaymentSelection: true,
           ownerId: existing.ownerId,
+          walletPaymentTab: walletPaymentTab,
         ),
       );
+      walletTabTransferred = true;
     } catch (error) {
       loadingDialog.dismiss();
       if (existing.ownerId != null &&
@@ -184,8 +194,10 @@ class _MyWalletScreenState extends State<MyWalletScreen> {
         showAppSnackBarWith(messenger, error.toString(), isError: true);
       }
     } finally {
+      if (!walletTabTransferred) walletPaymentTab?.close();
       loadingDialog.dismiss();
       _submitting = false;
+      _walletConfirmationInProgress = false;
     }
   }
 
@@ -292,15 +304,29 @@ class _MyWalletScreenState extends State<MyWalletScreen> {
                         borderRadius: BorderRadius.circular(10),
                         boxShadow: const [],
                         onPressed: () {
+                          if (_walletConfirmationInProgress) return;
+                          _walletConfirmationInProgress = true;
+                          final walletPaymentTab = openWalletPaymentTab();
                           Navigator.of(ctx).pop();
                           if (existing != null) {
-                            _continueExistingOrderWallet(existing, walletPhone);
-                          } else {
-                            submitCheckoutAndConfirm(
-                              context,
-                              paymentMethod: 'wallet',
-                              walletPhone: walletPhone,
+                            _continueExistingOrderWallet(
+                              existing,
+                              walletPhone,
+                              walletPaymentTab,
                             );
+                          } else {
+                            unawaited(() async {
+                              try {
+                                await submitCheckoutAndConfirm(
+                                  context,
+                                  paymentMethod: 'wallet',
+                                  walletPhone: walletPhone,
+                                  walletPaymentTab: walletPaymentTab,
+                                );
+                              } finally {
+                                _walletConfirmationInProgress = false;
+                              }
+                            }());
                           }
                         },
                       ),

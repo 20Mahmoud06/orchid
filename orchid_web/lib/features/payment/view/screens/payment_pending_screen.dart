@@ -18,6 +18,7 @@ import '../../../order/cubit/orders_cubit.dart';
 import '../../cubit/paymob_payment_cubit.dart';
 import '../../cubit/paymob_payment_state.dart';
 import '../../data/paymob_checkout_launcher.dart';
+import '../../data/wallet_payment_tab.dart';
 import '../../models/paymob_payment.dart';
 
 /// Web card-payment status page. It polls the backend and never trusts the
@@ -55,6 +56,7 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen>
   bool _navigated = false;
   bool _timedOut = false;
   bool _missingConfirmedOrderCode = false;
+  WalletPaymentTab? _walletPaymentTab;
 
   /// A wallet session is ready but the hosted page has not been opened yet.
   /// On web it must be opened from a tap (see [hostedCheckoutNeedsUserGesture]).
@@ -67,6 +69,7 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen>
   @override
   void initState() {
     super.initState();
+    _walletPaymentTab = widget.args.walletPaymentTab;
     WidgetsBinding.instance.addObserver(this);
     _screenOwnerId =
         widget.args.ownerId ?? Supabase.instance.client.auth.currentUser?.id;
@@ -94,6 +97,8 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen>
   @override
   void dispose() {
     _pollTimer?.cancel();
+    _walletPaymentTab?.close();
+    _walletPaymentTab = null;
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_authSubscription?.cancel());
     if (_ownsBoundCubit) {
@@ -139,6 +144,7 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen>
                 (snapshot.isUnknown ||
                     snapshot.isTerminalUnpaid ||
                     snapshot.canSwitchPaymentMethod)));
+    if (!startsNewAttempt) _closeWalletPaymentTab();
     if (snapshot != null && !startsNewAttempt) await _acknowledgeReceipt();
     if (!mounted || !_checkoutOwnerStillActive) return;
 
@@ -213,10 +219,14 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen>
   }
 
   Future<void> _start() async {
-    if (_starting || _navigated || !_checkoutOwnerStillActive) return;
+    if (_starting || _navigated || !_checkoutOwnerStillActive) {
+      _closeWalletPaymentTab();
+      return;
+    }
     if (_cubit.state.phase == PaymobPaymentPhase.needsReview ||
         _cubit.state.snapshot?.isQuarantined == true ||
         _cubit.state.snapshot?.needsReview == true) {
+      _closeWalletPaymentTab();
       return;
     }
     setState(() {
@@ -229,17 +239,36 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen>
       paymentMethod: widget.args.paymentMethod,
       walletPhone: widget.args.walletPhone,
     );
-    if (!mounted || !_checkoutOwnerStillActive) return;
+    if (!mounted || !_checkoutOwnerStillActive) {
+      _walletPaymentTab?.close();
+      _walletPaymentTab = null;
+      return;
+    }
     setState(() => _starting = false);
-    if (checkout == null) return;
+    if (checkout == null) {
+      _closeWalletPaymentTab();
+      return;
+    }
     await _acknowledgeReceipt();
-    if (!mounted || !_checkoutOwnerStillActive) return;
+    if (!mounted || !_checkoutOwnerStillActive) {
+      _closeWalletPaymentTab();
+      return;
+    }
 
-    // Web browsers block a `window.open` that happens after the click's
-    // activation has expired, which is exactly what an automatic launch after
-    // these round trips is. Hand the prepared session to an explicit tap
-    // instead of silently failing and leaving the customer on this page.
+    // The Wallet tab is opened synchronously from the customer's confirmation
+    // click. Navigate that same tab only after Kashier supplies its trusted
+    // checkout URL. Resumed flows without a prepared tab keep the explicit
+    // Open Wallet fallback for browsers that block popups.
     if (_isWallet && hostedCheckoutNeedsUserGesture) {
+      final tab = _walletPaymentTab;
+      if (tab != null &&
+          isTrustedKashierCheckoutUrl(checkout.checkoutUrl) &&
+          tab.navigateTo(checkout.checkoutUrl)) {
+        _walletPaymentTab = null;
+        _beginPolling();
+        return;
+      }
+      _closeWalletPaymentTab();
       setState(() => _awaitingWalletLaunch = true);
       return;
     }
@@ -249,6 +278,11 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen>
     if (opened) {
       _beginPolling();
     }
+  }
+
+  void _closeWalletPaymentTab() {
+    _walletPaymentTab?.close();
+    _walletPaymentTab = null;
   }
 
   bool get _checkoutOwnerStillActive {

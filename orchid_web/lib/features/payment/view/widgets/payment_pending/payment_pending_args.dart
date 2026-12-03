@@ -1,3 +1,5 @@
+import '../../../data/wallet_payment_tab.dart';
+
 /// Arguments for the online-payment status screen.
 class PaymentPendingArgs {
   const PaymentPendingArgs({
@@ -9,6 +11,7 @@ class PaymentPendingArgs {
     this.recoveredOrder = false,
     this.returnToPaymentSelection = false,
     this.ownerId,
+    this.walletPaymentTab,
   });
 
   final String orderId;
@@ -19,6 +22,7 @@ class PaymentPendingArgs {
   final bool recoveredOrder;
   final bool returnToPaymentSelection;
   final String? ownerId;
+  final WalletPaymentTab? walletPaymentTab;
 
   String get displayCode => orderCode.isEmpty ? '' : '#$orderCode';
 }

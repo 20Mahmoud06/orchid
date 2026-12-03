@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ORCHID/core/app_keys.dart';
 import 'package:ORCHID/core/router/app_router.dart';
 import 'package:ORCHID/core/router/app_routes.dart';
@@ -13,6 +15,7 @@ import 'package:ORCHID/features/payment/cubit/paymob_payment_state.dart';
 import 'package:ORCHID/features/payment/data/kashier_payment_repository.dart';
 import 'package:ORCHID/features/payment/data/paymob_checkout_launcher.dart';
 import 'package:ORCHID/features/payment/data/paymob_payment_repository.dart';
+import 'package:ORCHID/features/payment/data/wallet_payment_tab.dart';
 import 'package:ORCHID/features/payment/models/existing_order_payment_args.dart';
 import 'package:ORCHID/features/payment/models/paymob_payment.dart';
 import 'package:ORCHID/features/payment/view/screens/payment_pending_screen.dart';
@@ -31,6 +34,7 @@ class _FakePaymentRepository extends PaymobPaymentRepository {
   String? errorOnMethodChange;
   final List<({String orderId, String paymentMethod})> methodChanges = [];
   int createCheckoutCalls = 0;
+  Completer<void>? methodChangeCompleter;
 
   @override
   Future<PaymentSnapshot> fetchStatus(String orderId) async {
@@ -53,6 +57,7 @@ class _FakePaymentRepository extends PaymobPaymentRepository {
       throw PaymentException(errorOnMethodChange!);
     }
     methodChanges.add((orderId: orderId, paymentMethod: paymentMethod));
+    await methodChangeCompleter?.future;
   }
 
   @override
@@ -70,6 +75,20 @@ class _FakePaymentRepository extends PaymobPaymentRepository {
       reused: false,
     );
   }
+}
+
+class _RecordedWalletPaymentTab implements WalletPaymentTab {
+  final navigatedUrls = <String>[];
+  int closeCalls = 0;
+
+  @override
+  bool navigateTo(String checkoutUrl) {
+    navigatedUrls.add(checkoutUrl);
+    return true;
+  }
+
+  @override
+  void close() => closeCalls++;
 }
 
 class _FakeKashierRepository extends KashierPaymentRepository {
@@ -118,6 +137,7 @@ void main() {
 
   tearDown(() {
     paymobCheckoutLauncherOverride = null;
+    walletPaymentTabOpenerOverride = null;
     TestHarness.tearDown();
   });
 
@@ -796,4 +816,77 @@ void main() {
       },
     );
   });
+
+  testWidgets(
+    'Wallet confirmation opens one tab synchronously and transfers it to pending flow',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 900);
+      addTearDown(() {
+        tester.view.resetDevicePixelRatio();
+        tester.view.resetPhysicalSize();
+      });
+      final methodChange = Completer<void>();
+      final repository = _FakePaymentRepository()
+        ..methodChangeCompleter = methodChange;
+      final tab = _RecordedWalletPaymentTab();
+      var openerCalls = 0;
+      walletPaymentTabOpenerOverride = () {
+        openerCalls++;
+        return tab;
+      };
+      final pushedRoutes = <RouteSettings>[];
+
+      await tester.pumpWidget(
+        ScreenUtilInit(
+          designSize: const Size(375, 812),
+          minTextAdapt: true,
+          splitScreenMode: true,
+          builder: (_, _) => MaterialApp(
+            onGenerateRoute: (settings) {
+              pushedRoutes.add(settings);
+              return MaterialPageRoute<void>(
+                settings: settings,
+                builder: (_) => const Scaffold(body: Text('Pending route')),
+              );
+            },
+            home: MyWalletScreen(
+              existingOrder: const ExistingOrderPaymentArgs(
+                orderId: '00000000-0000-0000-0000-000000000001',
+                orderCode: 'ORD-EXIST-1',
+                totalAmount: 250,
+              ),
+              paymentRepository: repository,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField), '01012345678');
+      await tester.ensureVisible(find.text('PAY WITH WALLET'));
+      await tester.pump();
+      await tester.tap(find.text('PAY WITH WALLET'));
+      await tester.pump();
+      expect(find.text('CONFIRM'), findsOneWidget);
+
+      await tester.tap(find.text('CONFIRM'));
+      // The repository is still blocked here; the popup handle was acquired
+      // synchronously in the actual confirmation button callback.
+      expect(openerCalls, 1);
+      expect(repository.methodChanges.single.paymentMethod, 'wallet');
+      expect(pushedRoutes, isEmpty, reason: 'operation remains controlled');
+
+      methodChange.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(pushedRoutes.single.name, AppRoutes.paymentPending);
+      final args = pushedRoutes.single.arguments as PaymentPendingArgs;
+      expect(identical(args.walletPaymentTab, tab), isTrue);
+      expect(openerCalls, 1, reason: 'the pending route must not open a tab');
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      tab.close();
+    },
+  );
 }
