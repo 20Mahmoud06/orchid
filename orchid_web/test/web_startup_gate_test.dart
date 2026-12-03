@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ORCHID/core/router/app_routes.dart';
 import 'package:ORCHID/features/auth/view/screens/web_startup_gate.dart';
+import 'package:ORCHID/features/payment/data/web_tab_close.dart';
 
 /// Kashier's `merchantRedirect` is the web origin plus the order id as a plain
 /// query value (no fragment). These tests pin the first routing decision the
@@ -12,6 +13,16 @@ const _origin = 'https://orchid-web-beta.vercel.app';
 
 void main() {
   late List<String?> pushedRoutes;
+  late List<String> replacedBrowserRoutes;
+
+  setUp(() {
+    replacedBrowserRoutes = <String>[];
+    returnUrlReplacementOverride = replacedBrowserRoutes.add;
+  });
+
+  tearDown(() {
+    returnUrlReplacementOverride = null;
+  });
 
   Future<void> pumpGate(
     WidgetTester tester, {
@@ -76,6 +87,56 @@ void main() {
       pushedRoutes.single,
       '${AppRoutes.paymentResult}?order_id=$_orderId',
     );
+    expect(replacedBrowserRoutes, [
+      '${AppRoutes.paymentResult}?order_id=$_orderId',
+    ]);
+  });
+
+  testWidgets(
+    'Paymob merchant_order_id routes and strips callback parameters',
+    (tester) async {
+      await pumpGate(
+        tester,
+        uri: Uri.parse(
+          '$_origin/?merchant_order_id=$_orderId&success=true'
+          '&amount_cents=64000&transaction_id=TX-2&hmac=callback#/main-nav',
+        ),
+        authState: () async => 'home',
+      );
+
+      expect(
+        pushedRoutes.single,
+        '${AppRoutes.paymentResult}?order_id=$_orderId',
+      );
+      expect(replacedBrowserRoutes, [
+        '${AppRoutes.paymentResult}?order_id=$_orderId',
+      ]);
+      expect(replacedBrowserRoutes.single, isNot(contains('success')));
+      expect(replacedBrowserRoutes.single, isNot(contains('hmac')));
+    },
+  );
+
+  testWidgets('Kashier callback routes and strips provider parameters', (
+    tester,
+  ) async {
+    await pumpGate(
+      tester,
+      uri: Uri.parse(
+        '$_origin/?order_id=$_orderId&paymentStatus=SUCCESS'
+        '&transactionId=TX-1&signature=callback#/main-nav',
+      ),
+      authState: () async => 'home',
+    );
+
+    expect(
+      pushedRoutes.single,
+      '${AppRoutes.paymentResult}?order_id=$_orderId',
+    );
+    expect(replacedBrowserRoutes, [
+      '${AppRoutes.paymentResult}?order_id=$_orderId',
+    ]);
+    expect(replacedBrowserRoutes.single, isNot(contains('paymentStatus')));
+    expect(replacedBrowserRoutes.single, isNot(contains('signature')));
   });
 
   testWidgets('an ordinary signed-in visit still opens main navigation', (
@@ -88,6 +149,7 @@ void main() {
     );
 
     expect(pushedRoutes, [AppRoutes.mainNav]);
+    expect(replacedBrowserRoutes, isEmpty);
   });
 
   testWidgets('a signed-out payment return keeps the login route', (

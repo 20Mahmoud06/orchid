@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/router/app_routes.dart';
+import '../../../payment/data/web_tab_close.dart';
 import '../../../payment/utils/payment_return_link.dart';
 import '../../cubit/auth_cubit.dart';
 import '../widgets/auth_web_ui.dart';
@@ -67,6 +68,15 @@ class _WebStartupGateState extends State<WebStartupGate> {
     Navigator.of(
       context,
     ).pushNamedAndRemoveUntil(returnRoute ?? route, (route) => false);
+
+    if (returnRoute != null) {
+      // The callback values are needed only to select and correlate the order.
+      // Remove every provider query value from the address bar after the named
+      // result route has been installed, retaining only its order_id.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        stripReturnQueryParameters(returnRoute);
+      });
+    }
   }
 
   @override

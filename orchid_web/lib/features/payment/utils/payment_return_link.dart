@@ -22,6 +22,7 @@ abstract class PaymentReturnLink {
   /// Provider-owned parameters. Any of them means the browser just came back
   /// from the hosted payment page.
   static const List<String> _providerParameters = [
+    'merchant_order_id',
     'paymentStatus',
     'signature',
     'merchantOrderId',
@@ -46,7 +47,12 @@ abstract class PaymentReturnLink {
   /// The order reference carried by [uri], or `null` when there is none.
   static String? orderReferenceFrom(Uri uri) {
     final parameters = _allParameters(uri);
-    const keys = [orderIdParameter, 'merchantOrderId', 'orderReference'];
+    const keys = [
+      orderIdParameter,
+      'merchant_order_id',
+      'merchantOrderId',
+      'orderReference',
+    ];
     for (final key in keys) {
       final value = _normalise(parameters[key]);
       if (value != null) return value;

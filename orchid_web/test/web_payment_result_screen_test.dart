@@ -6,6 +6,7 @@ import 'package:ORCHID/core/router/app_routes.dart';
 import 'package:ORCHID/features/payment/data/paymob_payment_repository.dart';
 import 'package:ORCHID/features/payment/models/paymob_payment.dart';
 import 'package:ORCHID/features/payment/view/screens/web_payment_result_screen.dart';
+import 'package:ORCHID/features/payment/utils/payment_return_link.dart';
 
 import 'helpers/test_harness.dart';
 
@@ -182,6 +183,39 @@ void main() {
       expect(find.text('Payment Confirmed!'), findsNothing);
       expect(find.text('CONFIRM DESTINATION'), findsNothing);
     });
+
+    testWidgets(
+      'forged provider success parameters cannot override pending backend state',
+      (tester) async {
+        final route = PaymentReturnLink.routeFor(
+          Uri.parse(
+            'https://orchid-web-beta.vercel.app/?merchant_order_id=pending-order'
+            '&success=true&paymentStatus=SUCCESS',
+          ),
+          signedIn: true,
+        )!;
+        final orderId = Uri.parse(route).queryParameters['order_id'];
+
+        await pumpScreen(
+          tester,
+          orderId: orderId,
+          snapshot: const PaymentSnapshot(
+            orderId: 'pending-order',
+            orderStatus: 'PENDING',
+            orderPaymentStatus: 'pending',
+            latestAttemptStatus: 'pending',
+            orderCode: 'ORD-PENDING',
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 4));
+
+        expect(find.text('Verifying Payment...'), findsOneWidget);
+        expect(find.text('Payment Confirmed!'), findsNothing);
+        expect(find.text('CONFIRM DESTINATION'), findsNothing);
+      },
+    );
 
     testWidgets(
       'paid polling stops and schedules only one delayed confirmation',

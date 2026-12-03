@@ -36,6 +36,20 @@ void main() {
       );
     });
 
+    test('Paymob merchant_order_id is recognized as the Orchid order id', () {
+      final uri = Uri.parse(
+        '$_origin/?merchant_order_id=$_orderId'
+        '&success=true&amount_cents=64000&transaction_id=TX-2&hmac=callback',
+      );
+
+      expect(PaymentReturnLink.isPaymentReturn(uri), isTrue);
+      expect(PaymentReturnLink.orderReferenceFrom(uri), _orderId);
+      expect(
+        PaymentReturnLink.routeFor(uri, signedIn: true),
+        '${AppRoutes.paymentResult}?order_id=$_orderId',
+      );
+    });
+
     test('a second ? from the provider does not corrupt the order id', () {
       // Some Kashier redirect examples join with `?` instead of `&`, which
       // leaves the appended parameters inside the order_id value.
