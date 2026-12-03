@@ -18,6 +18,7 @@ import 'view_bouquet_bar.dart';
 /// search/category state and selection actions; this view composes the UI.
 class ChooseBouquetsView extends StatelessWidget {
   final String searchQuery;
+  final String? highlightId;
   final int selectedCategoryIndex;
   final VoidCallback? onBackPressed;
   final ValueChanged<String> onSearchChanged;
@@ -30,6 +31,7 @@ class ChooseBouquetsView extends StatelessWidget {
   const ChooseBouquetsView({
     super.key,
     required this.searchQuery,
+    this.highlightId,
     required this.selectedCategoryIndex,
     required this.onBackPressed,
     required this.onSearchChanged,
@@ -95,6 +97,7 @@ class ChooseBouquetsView extends StatelessWidget {
                             Expanded(
                               child: BouquetCatalogBody(
                                 searchQuery: searchQuery,
+                                highlightId: highlightId,
                                 categoryIndex: categoryIndex,
                                 categories: categories,
                                 catalog: catalog,

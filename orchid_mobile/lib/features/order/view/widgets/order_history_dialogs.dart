@@ -20,8 +20,8 @@ Future<bool?> showCancelOrderDialog(
       message: isCompleted
           ? 'Are you sure you want to remove this order from your history?'
           : 'Are you sure you want to cancel this order? It stays in your account marked as canceled.',
-      confirmLabel: isCompleted ? 'REMOVE FROM HISTORY' : 'CANCEL ORDER',
-      confirmFontSize: isCompleted ? 12.sp : 16.sp,
+      confirmLabel: isCompleted ? 'Remove' : 'CANCEL ORDER',
+      confirmFontSize: 16.sp,
       onKeep: () => Navigator.of(ctx).pop(false),
       onConfirm: () => Navigator.of(ctx).pop(true),
     ),

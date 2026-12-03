@@ -13,6 +13,8 @@ import '../../../../shared/widgets/custom_app_bar.dart';
 import '../../../../shared/widgets/catalog_error_view.dart';
 import '../../../../shared/widgets/custom_text.dart';
 import '../../../../shared/widgets/flower_category_tabs.dart';
+import '../../../../shared/widgets/selected_item_highlight.dart';
+import '../../models/flower_item.dart';
 import '../widgets/flower_grid_card.dart';
 import '../widgets/flower_search_bar.dart';
 import '../widgets/view_bouquet_bar.dart';
@@ -21,9 +23,14 @@ import '../widgets/view_bouquet_bar.dart';
 class ChooseFlowersScreen extends StatefulWidget {
   final VoidCallback? onBackPressed;
 
+  /// Optional product id passed from Home: when present the grid scrolls to
+  /// that exact flower and briefly highlights it.
+  final String? highlightId;
+
   const ChooseFlowersScreen({
     super.key,
     this.onBackPressed,
+    this.highlightId,
   });
 
   @override
@@ -162,7 +169,10 @@ class _ChooseFlowersScreenState extends State<ChooseFlowersScreen> {
                                         );
                                       }
 
-                                      return GridView.builder(
+                                      return ScrollToItemGrid<FlowerItem>(
+                                        items: filteredFlowers,
+                                        idOf: (flower) => flower.id,
+                                        highlightId: widget.highlightId,
                                         padding: EdgeInsets.only(bottom: 90.h),
                                         gridDelegate:
                                             SliverGridDelegateWithFixedCrossAxisCount(
@@ -171,28 +181,32 @@ class _ChooseFlowersScreenState extends State<ChooseFlowersScreen> {
                                           mainAxisSpacing: 14.h,
                                           childAspectRatio: 0.72,
                                         ),
-                                        itemCount: filteredFlowers.length,
-                                        itemBuilder: (context, index) {
-                                          final flower =
-                                              filteredFlowers[index];
-                                          return FlowerGridCard(
-                                            flower: flower,
-                                            isFavorite: _favoritesController
-                                                .isFlowerFavorite(flower.id),
-                                            quantity: _bouquetController
-                                                .getQuantity(flower.id),
-                                            onFavoriteToggle: () =>
-                                                _toggleFavorite(flower.id),
-                                            onIncrement: () =>
-                                                _bouquetController
-                                                    .incrementQuantity(
-                                                        flower.id),
-                                            onDecrement: () =>
-                                                _bouquetController
-                                                    .decrementQuantity(
-                                                        flower.id),
-                                          );
-                                        },
+                                        itemBuilder:
+                                            (context, flower, highlighted) =>
+                                                SelectedItemHighlight(
+                                                  active: highlighted,
+                                                  borderRadius: 12,
+                                                  child: FlowerGridCard(
+                                                    flower: flower,
+                                                    isFavorite:
+                                                        _favoritesController
+                                                            .isFlowerFavorite(
+                                                                flower.id),
+                                                    quantity: _bouquetController
+                                                        .getQuantity(flower.id),
+                                                    onFavoriteToggle: () =>
+                                                        _toggleFavorite(
+                                                            flower.id),
+                                                    onIncrement: () =>
+                                                        _bouquetController
+                                                            .incrementQuantity(
+                                                                flower.id),
+                                                    onDecrement: () =>
+                                                        _bouquetController
+                                                            .decrementQuantity(
+                                                                flower.id),
+                                                  ),
+                                                ),
                                       );
                                     },
                                   );

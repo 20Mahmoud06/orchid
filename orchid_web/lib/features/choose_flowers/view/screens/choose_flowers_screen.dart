@@ -7,8 +7,9 @@ import '../widgets/web/choose_flowers_web_view.dart';
 /// Choose Flowers screen matching the Orchid Figma design.
 class ChooseFlowersScreen extends StatefulWidget {
   final VoidCallback? onBackPressed;
+  final String? highlightId;
 
-  const ChooseFlowersScreen({super.key, this.onBackPressed});
+  const ChooseFlowersScreen({super.key, this.onBackPressed, this.highlightId});
 
   @override
   State<ChooseFlowersScreen> createState() => _ChooseFlowersScreenState();
@@ -45,6 +46,7 @@ class _ChooseFlowersScreenState extends State<ChooseFlowersScreen> {
             searchQuery: _searchQuery,
             onSearchChanged: _handleSearchChanged,
             onCategorySelected: _handleCategorySelected,
+            highlightId: widget.highlightId,
           );
         }
         return ChooseFlowersMobileView(
@@ -53,6 +55,7 @@ class _ChooseFlowersScreenState extends State<ChooseFlowersScreen> {
           searchQuery: _searchQuery,
           onSearchChanged: _handleSearchChanged,
           onCategorySelected: _handleCategorySelected,
+          highlightId: widget.highlightId,
         );
       },
     );

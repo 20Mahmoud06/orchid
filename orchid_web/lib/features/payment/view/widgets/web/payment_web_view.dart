@@ -5,6 +5,7 @@ import '../../../../../core/constants/app_assets.dart';
 import '../../../../../core/constants/app_colors.dart';
 import '../../../../../core/constants/app_fonts.dart';
 import '../../../../../shared/widgets/custom_button.dart';
+import '../../../../../shared/widgets/test_payment_guidance.dart';
 import '../../../models/payment_method.dart';
 import 'web_payment_widgets.dart';
 
@@ -97,6 +98,13 @@ class PaymentWebView extends StatelessWidget {
                                               PaymentMethod.card,
                                             ),
                                           ),
+                                          if (selected ==
+                                              PaymentMethod.card) ...[
+                                            const SizedBox(height: 12),
+                                            TestPaymentGuidance(
+                                              kind: TestPaymentKind.card,
+                                            ),
+                                          ],
                                           const SizedBox(height: 18),
                                           WebPaymentMethodCard(
                                             icon: Ionicons.wallet_outline,
@@ -108,6 +116,13 @@ class PaymentWebView extends StatelessWidget {
                                               PaymentMethod.wallet,
                                             ),
                                           ),
+                                          if (selected ==
+                                              PaymentMethod.wallet) ...[
+                                            const SizedBox(height: 18),
+                                            TestPaymentGuidance(
+                                              kind: TestPaymentKind.wallet,
+                                            ),
+                                          ],
                                         ],
                                       ),
                                     ),

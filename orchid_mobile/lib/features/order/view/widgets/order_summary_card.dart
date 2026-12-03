@@ -10,7 +10,7 @@ import '../../../../shared/widgets/skeleton_image.dart';
 class OrderSummaryCard extends StatelessWidget {
   final String title;
   final String description;
-  final int price;
+  final int? price;
   final String image;
 
   const OrderSummaryCard({
@@ -38,10 +38,7 @@ class OrderSummaryCard extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppColors.background,
                 borderRadius: BorderRadius.circular(16.r),
-                border: Border.all(
-                  color: AppColors.cardBorder,
-                  width: 1.w,
-                ),
+                border: Border.all(color: AppColors.cardBorder, width: 1.w),
               ),
               child: Padding(
                 padding: EdgeInsets.fromLTRB(38.w, 16.h, 16.w, 16.h),
@@ -76,7 +73,9 @@ class OrderSummaryCard extends StatelessWidget {
                     Align(
                       alignment: Alignment.bottomRight,
                       child: CustomText(
-                        text: '$price EGP',
+                        text: price == null
+                            ? 'Price unavailable'
+                            : '$price EGP',
                         fontFamily: AppFonts.goudyOldStyle,
                         fontSize: 16.sp,
                         fontWeight: FontWeight.w600,
@@ -99,10 +98,7 @@ class OrderSummaryCard extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppColors.background,
                 borderRadius: BorderRadius.circular(16.r),
-                border: Border.all(
-                  color: AppColors.cardBorder,
-                  width: 1.w,
-                ),
+                border: Border.all(color: AppColors.cardBorder, width: 1.w),
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.all(Radius.circular(10.r)),

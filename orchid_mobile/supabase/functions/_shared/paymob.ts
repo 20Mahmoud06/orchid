@@ -224,6 +224,22 @@ export function asInt(value: unknown): number | null {
   return Number.isFinite(parsed) ? Math.trunc(parsed) : null;
 }
 
+/** Parses Paymob's amount_cents without rounding, truncating, or coercing
+ * malformed values into an amount that could pass the server comparison.
+ */
+export function parsePaymobAmountCents(value: unknown): number | null {
+  let parsed: number;
+  if (typeof value === "number") {
+    parsed = value;
+  } else if (typeof value === "string" && /^-?\d+$/.test(value)) {
+    parsed = Number(value);
+  } else {
+    return null;
+  }
+
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
+}
+
 export function splitName(username: string | null): {
   firstName: string;
   lastName: string;

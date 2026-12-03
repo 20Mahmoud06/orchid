@@ -23,6 +23,7 @@ class ChooseBouquetsWebView extends StatelessWidget {
   final ValueChanged<String> onFavoriteToggle;
   final ValueChanged<String> onIncrement;
   final ValueChanged<String> onDecrement;
+  final String? highlightId;
 
   const ChooseBouquetsWebView({
     super.key,
@@ -34,6 +35,7 @@ class ChooseBouquetsWebView extends StatelessWidget {
     required this.onFavoriteToggle,
     required this.onIncrement,
     required this.onDecrement,
+    this.highlightId,
   });
 
   /// The tab list grows as the catalog loads, so a selection from a previous
@@ -157,6 +159,7 @@ class ChooseBouquetsWebView extends StatelessWidget {
                 onFavoriteToggle: onFavoriteToggle,
                 onIncrement: onIncrement,
                 onDecrement: onDecrement,
+                highlightId: highlightId,
               ),
             ),
           ],

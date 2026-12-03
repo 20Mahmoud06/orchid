@@ -36,18 +36,19 @@ class WebWalletEditDialog extends StatelessWidget {
         : AppColors.incrementButton;
 
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       backgroundColor: AppColors.background,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440),
+        constraints: const BoxConstraints(maxWidth: 380),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 64,
-                height: 64,
+                width: 52,
+                height: 52,
                 decoration: BoxDecoration(
                   color: isProviderSelected
                       ? provider.lightColor
@@ -56,84 +57,86 @@ class WebWalletEditDialog extends StatelessWidget {
                 ),
                 child: Icon(
                   icon ?? Ionicons.cash_outline,
-                  size: 32,
+                  size: 26,
                   color: isProviderSelected
                       ? provider.brandColor
                       : AppColors.textGrey,
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               CustomText(
                 text: title,
                 fontFamily: AppFonts.goudyOldStyle,
-                fontSize: 22,
+                fontSize: 20,
                 fontWeight: FontWeight.w700,
                 textColor: AppColors.black,
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               CustomText(
                 text: hint,
                 fontFamily: AppFonts.inriaSerif,
-                fontSize: 14,
+                fontSize: 13,
                 textColor: AppColors.textPrimary,
                 textAlign: TextAlign.center,
+                height: 1.4,
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 18),
               TextField(
                 controller: controller,
                 keyboardType: keyboardType ?? TextInputType.text,
                 decoration: InputDecoration(
                   hintText: hint,
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
                     borderSide: BorderSide(
                       color: accent.withValues(alpha: 0.3),
-                      width: 1.5,
+                      width: 1.2,
                     ),
                   ),
                   enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
                     borderSide: BorderSide(
                       color: accent.withValues(alpha: 0.3),
-                      width: 1.5,
+                      width: 1.2,
                     ),
                   ),
                   focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: accent, width: 2),
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide(color: accent, width: 1.6),
                   ),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 18),
               Row(
                 children: [
                   Expanded(
                     child: CustomButton(
                       label: 'CANCEL',
                       fontFamily: AppFonts.goudyOldStyle,
-                      fontSize: 16,
+                      fontSize: 14,
                       fontWeight: FontWeight.bold,
                       textColor: AppColors.black,
                       backgroundColor: AppColors.white,
-                      height: 48,
-                      borderRadius: BorderRadius.circular(12),
+                      height: 44,
+                      borderRadius: BorderRadius.circular(10),
                       boxShadow: const [],
                       onPressed: () => Navigator.of(context).pop(),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: CustomButton(
                       label: 'SAVE',
                       fontFamily: AppFonts.goudyOldStyle,
-                      fontSize: 16,
+                      fontSize: 14,
                       fontWeight: FontWeight.bold,
                       textColor: AppColors.black,
                       backgroundColor: isProviderSelected
                           ? provider.lightColor
                           : AppColors.textFieldPink,
-                      height: 48,
-                      borderRadius: BorderRadius.circular(12),
+                      height: 44,
+                      borderRadius: BorderRadius.circular(10),
                       boxShadow: const [],
                       onPressed: () =>
                           Navigator.of(context).pop(controller.text.trim()),

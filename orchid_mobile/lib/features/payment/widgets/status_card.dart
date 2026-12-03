@@ -7,7 +7,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 
 class StatusCard extends StatelessWidget {
-  const StatusCard({
+  const StatusCard({super.key,
     required this.state,
     required this.orderCode,
     required this.starting,
@@ -22,8 +22,11 @@ class StatusCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final quarantined = state.snapshot?.isQuarantined == true;
-    final reviewing = state.snapshot?.needsReview == true;
-    final failed = !quarantined && (state.isFailed || state.isError);
+    final reviewing = !quarantined &&
+        (state.snapshot?.needsReview == true ||
+            state.phase == PaymobPaymentPhase.needsReview);
+    final failed =
+        !quarantined && !reviewing && (state.isFailed || state.isError);
     final confirmed = state.isConfirmed;
 
     final icon = confirmed

@@ -9,12 +9,14 @@ import '../../../../shared/widgets/custom_button.dart';
 import '../../../../shared/widgets/custom_text.dart';
 
 class CheckoutSummary extends StatelessWidget {
-  final int total;
+  final int? total;
+  final bool canConfirm;
   final VoidCallback? onConfirmOrder;
 
   const CheckoutSummary({
     super.key,
     required this.total,
+    this.canConfirm = true,
     this.onConfirmOrder,
   });
 
@@ -46,7 +48,7 @@ class CheckoutSummary extends StatelessWidget {
                 textColor: AppColors.black,
               ),
               CustomText(
-                text: '$total EGP',
+                text: total == null ? 'Total unavailable' : '$total EGP',
                 fontFamily: AppFonts.goudyOldStyle,
                 fontSize: 22.sp,
                 fontWeight: FontWeight.bold,
@@ -65,12 +67,15 @@ class CheckoutSummary extends StatelessWidget {
             height: 52.h,
             borderRadius: BorderRadius.circular(10.r),
             boxShadow: const [],
-            onPressed: onConfirmOrder ??
-                    () {
-                  CheckoutCubit.instance
-                      .beginCheckout(CheckoutSource.cart);
-                  Navigator.pushNamed(context, AppRoutes.deliveryDetails);
-                },
+            onPressed: canConfirm
+                ? onConfirmOrder ??
+                      () {
+                        CheckoutCubit.instance.beginCheckout(
+                          CheckoutSource.cart,
+                        );
+                        Navigator.pushNamed(context, AppRoutes.deliveryDetails);
+                      }
+                : null,
           ),
         ],
       ),

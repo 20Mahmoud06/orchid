@@ -4,6 +4,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../shared/widgets/catalog_error_view.dart';
+import '../../../../shared/widgets/selected_item_highlight.dart';
 import '../../../bouquet/cubit/bouquet_cubit.dart';
 import '../../../bouquet/cubit/bouquet_state.dart';
 import '../../../catalog/cubit/catalog_cubit.dart';
@@ -27,6 +28,7 @@ class BouquetCatalogBody extends StatelessWidget {
   final ValueChanged<String> onFavoriteToggle;
   final ValueChanged<String> onIncrement;
   final ValueChanged<String> onDecrement;
+  final String? highlightId;
 
   const BouquetCatalogBody({
     super.key,
@@ -38,6 +40,7 @@ class BouquetCatalogBody extends StatelessWidget {
     required this.onFavoriteToggle,
     required this.onIncrement,
     required this.onDecrement,
+    this.highlightId,
   });
 
   @override
@@ -98,7 +101,10 @@ class BouquetCatalogBody extends StatelessWidget {
             }
 
             if (web) {
-              return GridView.builder(
+              return ScrollToItemGrid<BouquetItem>(
+                items: filteredBouquets,
+                idOf: (bouquet) => bouquet.id,
+                highlightId: highlightId,
                 padding: const EdgeInsets.only(bottom: 90),
                 gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                   maxCrossAxisExtent: 240,
@@ -106,47 +112,50 @@ class BouquetCatalogBody extends StatelessWidget {
                   mainAxisSpacing: 18,
                   crossAxisSpacing: 18,
                 ),
-                itemCount: filteredBouquets.length,
-                itemBuilder: (context, index) {
-                  final BouquetItem bouquet = filteredBouquets[index];
-                  return WebBouquetGridCard(
-                    bouquet: bouquet,
-                    isFavorite: FavoritesCubit.instance.isBouquetFavorite(
-                      bouquet.id,
+                itemBuilder: (context, bouquet, highlighted) =>
+                    SelectedItemHighlight(
+                      active: highlighted,
+                      borderRadius: 14,
+                      child: WebBouquetGridCard(
+                        bouquet: bouquet,
+                        isFavorite: FavoritesCubit.instance.isBouquetFavorite(
+                          bouquet.id,
+                        ),
+                        quantity: BouquetCubit.instance.getQuantity(bouquet.id),
+                        onFavoriteToggle: () => onFavoriteToggle(bouquet.id),
+                        onIncrement: () => onIncrement(bouquet.id),
+                        onDecrement: () => onDecrement(bouquet.id),
+                      ),
                     ),
-                    quantity: BouquetCubit.instance.getQuantity(bouquet.id),
-                    onFavoriteToggle: () => onFavoriteToggle(bouquet.id),
-                    onIncrement: () => onIncrement(bouquet.id),
-                    onDecrement: () => onDecrement(bouquet.id),
-                  );
-                },
               );
             }
 
-            return GridView.builder(
-              // 3. Increased bottom padding to clear the overhanging bottom cards
+            return ScrollToItemGrid<BouquetItem>(
+              items: filteredBouquets,
+              idOf: (bouquet) => bouquet.id,
+              highlightId: highlightId,
               padding: EdgeInsets.only(bottom: 100.h),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 3,
                 crossAxisSpacing: 10.w,
                 mainAxisSpacing: 14.h,
-                // 4. Changed from 0.72 to 0.68 to make cards taller!
                 childAspectRatio: 0.68,
               ),
-              itemCount: filteredBouquets.length,
-              itemBuilder: (context, index) {
-                final BouquetItem bouquet = filteredBouquets[index];
-                return BouquetGridCard(
-                  bouquet: bouquet,
-                  isFavorite: FavoritesCubit.instance.isBouquetFavorite(
-                    bouquet.id,
+              itemBuilder: (context, bouquet, highlighted) =>
+                  SelectedItemHighlight.mobile(
+                    active: highlighted,
+                    borderRadius: 12,
+                    child: BouquetGridCard(
+                      bouquet: bouquet,
+                      isFavorite: FavoritesCubit.instance.isBouquetFavorite(
+                        bouquet.id,
+                      ),
+                      quantity: BouquetCubit.instance.getQuantity(bouquet.id),
+                      onFavoriteToggle: () => onFavoriteToggle(bouquet.id),
+                      onIncrement: () => onIncrement(bouquet.id),
+                      onDecrement: () => onDecrement(bouquet.id),
+                    ),
                   ),
-                  quantity: BouquetCubit.instance.getQuantity(bouquet.id),
-                  onFavoriteToggle: () => onFavoriteToggle(bouquet.id),
-                  onIncrement: () => onIncrement(bouquet.id),
-                  onDecrement: () => onDecrement(bouquet.id),
-                );
-              },
             );
           },
         );

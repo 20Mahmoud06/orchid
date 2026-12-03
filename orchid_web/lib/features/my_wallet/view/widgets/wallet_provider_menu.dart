@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../shared/widgets/custom_text.dart';
@@ -23,17 +22,17 @@ class WalletProviderMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      elevation: 8,
+      elevation: 2,
       color: Colors.white,
-      borderRadius: BorderRadius.circular(18.r),
+      borderRadius: BorderRadius.circular(10),
       clipBehavior: Clip.antiAlias,
       child: Container(
         constraints: BoxConstraints(maxHeight: maxHeight),
         width: width,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18.r),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: AppColors.incrementButton.withValues(alpha: 0.1),
+            color: AppColors.incrementButton.withValues(alpha: 0.15),
           ),
         ),
         child: SingleChildScrollView(
@@ -71,22 +70,22 @@ class _WalletProviderMenuOption extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Container(
-        padding: EdgeInsets.symmetric(vertical: 12.h, horizontal: 16.w),
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
         width: double.infinity,
         decoration: BoxDecoration(
           color: isSelected
-              ? provider.lightColor.withValues(alpha: 0.25)
+              ? provider.lightColor.withValues(alpha: 0.2)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(0),
         ),
         child: Row(
           children: [
             Container(
-              width: 32.r,
-              height: 32.r,
+              width: 24,
+              height: 24,
               decoration: BoxDecoration(
                 color: provider.lightColor,
-                borderRadius: BorderRadius.circular(10.r),
+                borderRadius: BorderRadius.circular(6),
                 border: Border.all(
                   color: provider.brandColor.withValues(alpha: 0.25),
                 ),
@@ -94,24 +93,24 @@ class _WalletProviderMenuOption extends StatelessWidget {
               child: Icon(
                 provider.icon ?? Icons.phone_android,
                 color: provider.brandColor,
-                size: 18.r,
+                size: 14,
               ),
             ),
-            SizedBox(width: 12.w),
+            const SizedBox(width: 8),
             Expanded(
               child: CustomText(
                 text: provider.name,
                 textColor: isSelected
                     ? provider.brandColor
                     : AppColors.textGrey,
-                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                fontSize: 14.sp,
+                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                fontSize: 13,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
             if (isSelected)
               Container(
-                padding: EdgeInsets.all(4.r),
+                padding: const EdgeInsets.all(2),
                 decoration: BoxDecoration(
                   color: provider.brandColor.withValues(alpha: 0.1),
                   shape: BoxShape.circle,
@@ -119,7 +118,7 @@ class _WalletProviderMenuOption extends StatelessWidget {
                 child: Icon(
                   Icons.check_circle,
                   color: provider.brandColor,
-                  size: 18.r,
+                  size: 14,
                 ),
               ),
           ],

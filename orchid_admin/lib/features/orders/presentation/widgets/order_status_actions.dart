@@ -8,18 +8,21 @@ class OrderStatusActions extends StatelessWidget {
     super.key,
     required this.status,
     required this.onStatusChanged,
+    this.isFulfillmentEligible = true,
   });
 
   final OrderStatus status;
   final ValueChanged<OrderStatus>? onStatusChanged;
+  final bool isFulfillmentEligible;
 
   @override
   Widget build(BuildContext context) {
-    final canAccept = status == OrderStatus.pending;
-    final canComplete = status == OrderStatus.preparing;
+    final canAccept = isFulfillmentEligible && status == OrderStatus.pending;
+    final canComplete =
+        isFulfillmentEligible && status == OrderStatus.preparing;
     final canCancel =
         status == OrderStatus.pending || status == OrderStatus.preparing;
-    final isCanceled = status == OrderStatus.canceled;
+    final canReopen = isFulfillmentEligible && status == OrderStatus.canceled;
 
     return Wrap(
       spacing: 8,
@@ -74,7 +77,7 @@ class OrderStatusActions extends StatelessWidget {
               ),
             ),
           ),
-        if (isCanceled)
+        if (canReopen)
           OutlinedButton.icon(
             onPressed: onStatusChanged == null
                 ? null

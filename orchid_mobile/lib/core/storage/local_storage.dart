@@ -1,20 +1,28 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+abstract interface class CheckoutIntentPreferences {
+  Future<bool> saveString(String key, String value);
+  Future<String?> getString(String key);
+  Future<bool> remove(String key);
+}
+
 /// Local preferences abstraction backed by `shared_preferences` for persistent
 /// app settings (remember-me flag, cached values, etc).
 ///
 /// Named [AppPrefs] (rather than LocalStorage) to avoid colliding with the
 /// `LocalStorage` type exported by `supabase_flutter`.
-class AppPrefs {
+class AppPrefs implements CheckoutIntentPreferences {
   AppPrefs._();
 
   static final AppPrefs instance = AppPrefs._();
 
-  Future<void> saveString(String key, String value) async {
+  @override
+  Future<bool> saveString(String key, String value) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(key, value);
+    return prefs.setString(key, value);
   }
 
+  @override
   Future<String?> getString(String key) async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString(key);
@@ -30,9 +38,10 @@ class AppPrefs {
     return prefs.getBool(key);
   }
 
-  Future<void> remove(String key) async {
+  @override
+  Future<bool> remove(String key) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(key);
+    return prefs.remove(key);
   }
 
   Future<void> clear() async {

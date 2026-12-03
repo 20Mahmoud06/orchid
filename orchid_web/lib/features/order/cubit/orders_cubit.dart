@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -11,6 +13,19 @@ class OrdersCubit extends Cubit<OrdersState> {
   OrdersCubit() : super(const OrdersInitial());
 
   static final OrdersCubit instance = OrdersCubit();
+  String? _activeOwnerId;
+  StreamSubscription<AuthState>? _authSubscription;
+
+  void init() {
+    _activeOwnerId = Supabase.instance.client.auth.currentUser?.id;
+    _authSubscription ??= Supabase.instance.client.auth.onAuthStateChange
+        .listen((event) {
+          final nextOwner = event.session?.user.id;
+          if (nextOwner == _activeOwnerId) return;
+          _activeOwnerId = nextOwner;
+          emit(const OrdersInitial());
+        });
+  }
 
   List<CustomerOrder> get orders => state is OrdersLoaded
       ? (state as OrdersLoaded).orders
@@ -31,6 +46,11 @@ class OrdersCubit extends Cubit<OrdersState> {
   /// screen: the first call fetches, later calls are no-ops unless [force]
   /// re-fetches.
   Future<void> load({bool force = false}) async {
+    final requestOwner = Supabase.instance.client.auth.currentUser?.id;
+    if (_activeOwnerId != requestOwner) {
+      _activeOwnerId = requestOwner;
+      emit(const OrdersInitial());
+    }
     if (state is OrdersLoading || (state is OrdersLoaded && !force)) return;
     // Deferred so calls made from `initState` never emit in the middle of a
     // build.
@@ -51,6 +71,8 @@ class OrdersCubit extends Cubit<OrdersState> {
           .eq('user_id', user.id)
           .order('created_at', ascending: false);
 
+      if (Supabase.instance.client.auth.currentUser?.id != requestOwner) return;
+
       emit(
         OrdersLoaded(
           rows
@@ -68,6 +90,7 @@ class OrdersCubit extends Cubit<OrdersState> {
         ),
       );
     } catch (e) {
+      if (Supabase.instance.client.auth.currentUser?.id != requestOwner) return;
       emit(OrdersFailure(e));
     }
   }
@@ -75,6 +98,7 @@ class OrdersCubit extends Cubit<OrdersState> {
   /// Marks a single order as canceled. The row is kept (never deleted) so the
   /// admin dashboard still sees it, just with a CANCELED status.
   Future<void> cancelOrder(CustomerOrder order) async {
+    final ownerId = Supabase.instance.client.auth.currentUser?.id;
     final client = Supabase.instance.client;
     await client
         .from('orders')
@@ -83,6 +107,7 @@ class OrdersCubit extends Cubit<OrdersState> {
           'updated_at': DateTime.now().toUtc().toIso8601String(),
         })
         .eq('id', order.id);
+    if (Supabase.instance.client.auth.currentUser?.id != ownerId) return;
     emit(
       OrdersLoaded([
         for (final o in orders)
@@ -94,8 +119,10 @@ class OrdersCubit extends Cubit<OrdersState> {
   /// Deletes an order permanently from this customer's account so it is removed
   /// from history.
   Future<void> deleteOrder(CustomerOrder order) async {
+    final ownerId = Supabase.instance.client.auth.currentUser?.id;
     final client = Supabase.instance.client;
     await client.from('orders').delete().eq('id', order.id);
+    if (Supabase.instance.client.auth.currentUser?.id != ownerId) return;
     emit(
       OrdersLoaded([
         for (final o in orders)
@@ -107,6 +134,7 @@ class OrdersCubit extends Cubit<OrdersState> {
   /// Cancels every order in the list, keeping all rows in the dashboard.
   Future<void> cancelAll() async {
     if (orders.isEmpty) return;
+    final ownerId = Supabase.instance.client.auth.currentUser?.id;
     final client = Supabase.instance.client;
     final ids = orders.map((order) => order.id).toList();
     await client
@@ -116,10 +144,17 @@ class OrdersCubit extends Cubit<OrdersState> {
           'updated_at': DateTime.now().toUtc().toIso8601String(),
         })
         .inFilter('id', ids);
+    if (Supabase.instance.client.auth.currentUser?.id != ownerId) return;
     emit(
       OrdersLoaded([
         for (final order in orders) order.copyWith(status: 'CANCELED'),
       ]),
     );
+  }
+
+  @override
+  Future<void> close() async {
+    await _authSubscription?.cancel();
+    return super.close();
   }
 }

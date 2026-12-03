@@ -80,6 +80,7 @@ class WebHomeButtonLayer extends StatelessWidget {
     AppRoutes.forgotPassword,
     AppRoutes.completeProfile,
     AppRoutes.mainNav,
+    AppRoutes.paymentReturn,
   };
 
   @override
@@ -91,7 +92,9 @@ class WebHomeButtonLayer extends StatelessWidget {
         ValueListenableBuilder<String?>(
           valueListenable: WebHomeRouteObserver.instance.currentRoute,
           builder: (context, route, _) {
-            if (route == null || hiddenRoutes.contains(route)) {
+            if (route == null ||
+                hiddenRoutes.contains(route) ||
+                route.startsWith(AppRoutes.paymentReturn)) {
               return const SizedBox.shrink();
             }
             return const Positioned(

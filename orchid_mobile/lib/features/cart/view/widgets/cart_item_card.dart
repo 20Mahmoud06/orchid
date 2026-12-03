@@ -8,6 +8,7 @@ import '../../../../core/constants/app_fonts.dart';
 import '../../../../core/router/app_routes.dart';
 import '../../../../shared/widgets/custom_text.dart';
 import '../../../../shared/widgets/skeleton_image.dart';
+import '../../../checkout/data/checkout_order_builder.dart';
 import '../../models/cart_item.dart';
 
 class CartItemCard extends StatelessWidget {
@@ -26,6 +27,7 @@ class CartItemCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final currentPrice = CheckoutOrderBuilder.currentUnitPrice(item);
     return Container(
       width: double.infinity,
       padding: EdgeInsets.all(12.w),
@@ -100,7 +102,9 @@ class CartItemCard extends StatelessWidget {
                 ),
                 SizedBox(height: 4.h),
                 CustomText(
-                  text: '${item.price} EGP',
+                  text: currentPrice != null
+                      ? '$currentPrice EGP'
+                      : 'Price unavailable',
                   fontFamily: AppFonts.goudyOldStyle,
                   fontSize: 15.sp,
                   fontWeight: FontWeight.w600,
@@ -125,6 +129,7 @@ class CartItemCard extends StatelessWidget {
                   children: [
                     QuantityStepper(
                       quantity: item.quantity,
+                      canIncrement: !item.isCustomBouquet,
                       onIncrement: onIncrement,
                       onDecrement: onDecrement,
                     ),

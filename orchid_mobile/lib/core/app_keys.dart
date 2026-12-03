@@ -23,7 +23,17 @@ abstract class AppPrefKeys {
   static const String favoriteFlowerIds = 'favorite_flower_ids';
   static const String favoriteBouquetIds = 'favorite_bouquet_ids';
   static const String bouquetQuantities = 'bouquet_quantities';
+  static String bouquetQuantitiesFor(String ownerId) =>
+      'bouquet_quantities_$ownerId';
+  static const String quarantinedLegacyBouquetQuantities =
+      'bouquet_quantities_legacy_quarantine';
   static const String cartItems = 'cart_items';
+  static String cartItemsFor(String ownerId) => 'cart_items_$ownerId';
+  static const String quarantinedLegacyCartItems =
+      'cart_items_legacy_quarantine';
+  static String checkoutDraft(String ownerId) => 'checkout_draft_$ownerId';
+  static String checkoutIntent(String userId) => 'checkout_intent_$userId';
+  static String checkoutReceipt(String userId) => 'checkout_receipt_$userId';
 
   /// Wallet balance for a single provider (e.g. `wallet_balance_vodafone_cash`),
   /// so every digital wallet keeps its own money.

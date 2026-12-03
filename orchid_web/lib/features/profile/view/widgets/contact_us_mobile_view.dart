@@ -109,16 +109,6 @@ class ContactUsMobileView extends StatelessWidget {
                 child: ContactSection(
                   tiles: [
                     ContactSectionTile(
-                      icon: Icon(
-                        Ionicons.call,
-                        size: 22.r,
-                        color: AppColors.black,
-                      ),
-                      title: 'Call Us',
-                      subtitle: '+20 110 080 1388',
-                      onTap: () => onLaunchUrl('tel:+201100801388'),
-                    ),
-                    ContactSectionTile(
                       icon: Image.asset(
                         AppAssets.whatsappBlackIcon,
                         width: 22.r,
@@ -126,8 +116,7 @@ class ContactUsMobileView extends StatelessWidget {
                         fit: BoxFit.contain,
                       ),
                       title: 'Chat With Us',
-                      subtitle: '+20 110 080 1388',
-                      onTap: () => onLaunchUrl('https://wa.me/201100801388'),
+                      subtitle: '@Orchid',
                     ),
                     ContactSectionTile(
                       icon: Icon(

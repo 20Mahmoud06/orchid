@@ -5,6 +5,7 @@ import '../../cart/models/cart_item.dart';
 import '../../catalog/cubit/catalog_cubit.dart';
 import '../cubit/checkout_state.dart';
 import '../models/checkout_line_item.dart';
+import 'custom_bouquet_pricing.dart';
 
 /// Builds the display lines and `order_items` rows for the current checkout
 /// draft.
@@ -35,7 +36,9 @@ class CheckoutOrderBuilder {
             name: item.displayName,
             image: item.displayImagePath,
             description: _cartItemDescription(item),
-            price: item.total,
+            price: currentUnitPrice(item) == null
+                ? null
+                : currentUnitPrice(item)! * item.quantity,
             quantity: item.quantity,
           ),
       ];
@@ -112,15 +115,22 @@ class CheckoutOrderBuilder {
       final items = <Map<String, dynamic>>[];
       for (final item in CartCubit.instance.items) {
         final message = item.message?.trim();
+        // Custom bouquets are repriced from the live catalog: the stored line
+        // price is only a snapshot (inspiration bouquets keep the prices that
+        // were current when they were curated) and the server rejects any
+        // mismatch with `price changed while you were shopping`.
+        final customComponents = item.isCustomBouquet
+            ? CustomBouquetPricing.atCatalogPrices(item.components!)
+            : null;
         final components = <String, dynamic>{
           if (message != null && message.isNotEmpty) 'message': message,
-          if (item.isCustomBouquet)
+          if (customComponents != null)
             'description': item.components!
                 .map((c) => '${c.quantity} ${c.name.toLowerCase()}')
                 .join(', '),
-          if (item.isCustomBouquet)
+          if (customComponents != null)
             'flowers': [
-              for (final component in item.components!)
+              for (final component in customComponents)
                 {
                   'product_id': component.productId,
                   'name': component.name,
@@ -134,12 +144,12 @@ class CheckoutOrderBuilder {
         };
         items.add({
           'item_type': item.isCustomBouquet
-              ? _bouquetType
+              ? _customBouquetType
               : _productType(item.id),
           'product_id': _uuidOrNull(item.id),
           'name_snapshot': item.displayName,
           'image_snapshot': item.displayImagePath,
-          'price_snapshot': item.price,
+          'price_snapshot': trustedUnitPrice(item),
           'quantity': item.quantity,
           'custom_components': components.isEmpty ? null : components,
         });
@@ -170,7 +180,7 @@ class CheckoutOrderBuilder {
         ),
       );
       items.add({
-        'item_type': _bouquetType,
+        'item_type': _customBouquetType,
         'product_id': null,
         'name_snapshot': singleFlower == null
             ? 'Custom Bouquet'
@@ -219,6 +229,35 @@ class CheckoutOrderBuilder {
     return items;
   }
 
+  /// Snapshot used by the unchanged order payload contract. Checkout blocks
+  /// submission when any custom bouquet component cannot be priced from the
+  /// catalog; this fallback keeps payload construction stable for inspection
+  /// and tests but is not displayed as a verified current amount.
+  static int trustedUnitPrice(CartItem item) {
+    return currentUnitPrice(item) ?? item.price;
+  }
+
+  /// Current display price, or null when a custom bouquet has at least one
+  /// component that cannot be resolved from the current catalog.
+  static int? currentUnitPrice(CartItem item) {
+    if (!item.isCustomBouquet) {
+      return CustomBouquetPricing.productPrice(item.id) ?? item.price;
+    }
+    return CustomBouquetPricing.total(item.components!);
+  }
+
+  static bool hasCompletePricing(Iterable<CartItem> items) =>
+      items.every((item) => currentUnitPrice(item) != null);
+
+  static int? cartTotal(Iterable<CartItem> items) {
+    final lines = items.toList();
+    if (!hasCompletePricing(lines)) return null;
+    return lines.fold<int>(
+      0,
+      (sum, item) => sum + currentUnitPrice(item)! * item.quantity,
+    );
+  }
+
   static String _cartItemDescription(CartItem item) {
     final message = item.message?.trim();
     if (item.isCustomBouquet) {
@@ -242,8 +281,10 @@ class CheckoutOrderBuilder {
   static String? _uuidOrNull(String id) =>
       _uuidPattern.hasMatch(id) ? id : null;
 
-  /// `order_items.item_type` shares the `products.type` vocabulary.
+  /// The database validates the client hint against its authoritative product
+  /// data before writing it.
   static const String _bouquetType = 'ready_bouquet';
+  static const String _customBouquetType = 'custom_bouquet';
   static const String _flowerType = 'flower';
 
   /// Plain cart products keep their catalog type when known, falling back to

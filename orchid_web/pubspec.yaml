@@ -31,6 +31,7 @@ dependencies:
   flutter:
     sdk: flutter
 
+  crypto: ^3.0.7
   flutter_screenutil: ^5.9.3
   ionicons: ^0.2.2
   flutter_credit_card: ^4.1.0
@@ -41,6 +42,7 @@ dependencies:
   skeletonizer: ^3.0.0
   flutter_bloc: ^9.1.1
   equatable: ^2.0.7
+  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:

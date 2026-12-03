@@ -28,12 +28,30 @@ import '../../features/order/models/customer_order.dart';
 import '../../features/inspiration/view/screens/inspiration_screen.dart';
 import '../../features/bouquet/view/screens/view_bouquet_screen.dart';
 import '../../features/inspiration/models/inspiration_item.dart';
+import '../../features/payment/helpers/payment_result_helper.dart';
+import '../../features/payment/models/existing_order_payment_args.dart';
+import '../../features/payment/view/screens/payment_result_screen.dart';
 import 'app_routes.dart';
+import '../../shared/widgets/selected_item_highlight.dart';
 
 /// Centralized route generator for Orchid application navigation.
 abstract class AppRouter {
   static Route<dynamic> generateRoute(RouteSettings settings) {
-    switch (settings.name) {
+    var settingsUri = Uri.tryParse(settings.name ?? '') ??
+        Uri(path: settings.name ?? '');
+    var routePath =
+        settingsUri.path.isNotEmpty ? settingsUri.path : (settings.name ?? '');
+
+    // Support Flutter Web hash-based URLs (e.g. /#/payment-result?...)
+    if (settingsUri.fragment.isNotEmpty && settingsUri.fragment.startsWith('/')) {
+      final fragUri = Uri.tryParse(settingsUri.fragment);
+      if (fragUri != null && fragUri.path.isNotEmpty) {
+        routePath = fragUri.path;
+        settingsUri = fragUri;
+      }
+    }
+
+    switch (routePath) {
       case AppRoutes.splash:
         return MaterialPageRoute(builder: (_) => const SplashScreen());
 
@@ -101,6 +119,7 @@ abstract class AppRouter {
         return MaterialPageRoute(
           builder: (context) => ChooseFlowersScreen(
             onBackPressed: () => Navigator.maybePop(context),
+            highlightId: highlightIdFromArguments(settings.arguments),
           ),
         );
 
@@ -114,6 +133,7 @@ abstract class AppRouter {
         return MaterialPageRoute(
           builder: (context) => ChooseBouquetScreen(
             onBackPressed: () => Navigator.maybePop(context),
+            highlightId: highlightIdFromArguments(settings.arguments),
           ),
         );
 
@@ -189,16 +209,23 @@ abstract class AppRouter {
         );
 
       case AppRoutes.myWallet:
+        final walletArgs = settings.arguments;
         return MaterialPageRoute(
           builder: (context) => MyWalletScreen(
             onBackPressed: () => Navigator.maybePop(context),
+            existingOrder:
+                walletArgs is ExistingOrderPaymentArgs ? walletArgs : null,
           ),
         );
 
       case AppRoutes.payment:
+        final paymentArgs = settings.arguments;
         return MaterialPageRoute(
-          builder: (context) =>
-              PaymentScreen(onBackPressed: () => Navigator.maybePop(context)),
+          builder: (context) => PaymentScreen(
+            onBackPressed: () => Navigator.maybePop(context),
+            existingOrder:
+                paymentArgs is ExistingOrderPaymentArgs ? paymentArgs : null,
+          ),
         );
 
       case AppRoutes.paymentPending:
@@ -211,6 +238,13 @@ abstract class AppRouter {
         return MaterialPageRoute(
           builder: (context) =>
               PaymentScreen(onBackPressed: () => Navigator.maybePop(context)),
+        );
+
+      case AppRoutes.paymentResult:
+        final orderId = _extractOrderId(settings, settingsUri);
+        return MaterialPageRoute(
+          settings: settings,
+          builder: (_) => PaymentResultScreen(orderId: orderId),
         );
 
       case AppRoutes.confirm:
@@ -255,5 +289,22 @@ abstract class AppRouter {
 
   static void _navigateToForgotPassword(BuildContext context) {
     Navigator.pushNamed(context, AppRoutes.forgotPassword);
+  }
+
+  static String? _extractOrderId(RouteSettings settings, Uri uri) {
+    final args = settings.arguments;
+    if (args is String && args.isNotEmpty) return args;
+    if (args is PaymentPendingArgs) return args.orderId;
+    if (args is Map) {
+      final id = args['order_id'] ??
+          args['orderCode'] ??
+          args['merchant_order_id'] ??
+          args['merchantOrderId'] ??
+          args['orderReference'] ??
+          args['order'] ??
+          args['id'];
+      if (id is String && id.isNotEmpty) return id;
+    }
+    return PaymentResultHelper.extractOrderId(uri);
   }
 }

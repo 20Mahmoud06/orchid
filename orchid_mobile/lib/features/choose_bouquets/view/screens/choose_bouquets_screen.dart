@@ -16,7 +16,11 @@ import '../widgets/choose_bouquets_view.dart';
 class ChooseBouquetScreen extends StatefulWidget {
   final VoidCallback? onBackPressed;
 
-  const ChooseBouquetScreen({super.key, this.onBackPressed});
+  /// Optional ready-bouquet id passed from Home: when present the grid scrolls
+  /// to that exact bouquet and briefly highlights it.
+  final String? highlightId;
+
+  const ChooseBouquetScreen({super.key, this.onBackPressed, this.highlightId});
 
   @override
   State<ChooseBouquetScreen> createState() => _ChooseBouquetScreenState();
@@ -90,6 +94,7 @@ class _ChooseBouquetScreenState extends State<ChooseBouquetScreen> {
   Widget build(BuildContext context) {
     return ChooseBouquetsView(
       searchQuery: _searchQuery,
+      highlightId: widget.highlightId,
       selectedCategoryIndex: _selectedCategoryIndex,
       onBackPressed: widget.onBackPressed,
       onSearchChanged: _search,

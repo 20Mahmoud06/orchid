@@ -1,4 +1,7 @@
+import 'package:ORCHID/core/app_keys.dart';
+import 'package:ORCHID/features/checkout/cubit/checkout_cubit.dart';
 import 'package:ORCHID/features/my_wallet/view/screens/my_wallet_screen.dart';
+import 'package:ORCHID/features/my_wallet/view/widgets/wallet_provider_dropdown.dart';
 import 'package:ORCHID/features/my_wallet/view/widgets/web/web_wallet_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -6,9 +9,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/test_harness.dart';
 
-/// Verifies the responsive "my wallet" page: the desktop-first web layout
-/// (>= 768px) and the untouched mobile layout must both render without overflow
-/// or exceptions at every breakpoint.
+/// Verifies the responsive Paymob mobile-wallet checkout page. Desktop uses
+/// the desktop shell at >= 768px; both layouts collect a real wallet phone
+/// number and provider rather than presenting a local stored-balance card.
 void main() {
   setUp(() async {
     await TestHarness.boot();
@@ -29,6 +32,7 @@ void main() {
         minTextAdapt: true,
         splitScreenMode: true,
         builder: (context, child) => MaterialApp(
+          scaffoldMessengerKey: scaffoldMessengerKey,
           theme: ThemeData(fontFamily: 'Inria Serif'),
           home: child,
         ),
@@ -39,44 +43,17 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
   }
 
-  /// Like [pumpAt], but reproduces the real web build, which pins
-  /// `MediaQuery.size` to the phone design size (see `main.dart`). Dialogs have
-  /// no `LayoutBuilder`, so they must still pick the desktop variant off the
-  /// real viewport.
-  Future<void> pumpAtPinned(
-    WidgetTester tester,
-    Size size,
-    Widget child,
-  ) async {
-    tester.view.devicePixelRatio = 1.0;
-    tester.view.physicalSize = size;
-    addTearDown(() {
-      tester.view.resetDevicePixelRatio();
-      tester.view.resetPhysicalSize();
-    });
-    await tester.pumpWidget(
-      MediaQuery(
-        data: const MediaQueryData(size: Size(375, 812)),
-        child: ScreenUtilInit(
-          designSize: const Size(375, 812),
-          minTextAdapt: true,
-          splitScreenMode: true,
-          builder: (context, child) => MaterialApp(
-            theme: ThemeData(fontFamily: 'Inria Serif'),
-            home: child,
-          ),
-          child: child,
-        ),
-      ),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
-  }
-
   Future<void> pickProvider(WidgetTester tester, String name) async {
-    await tester.tap(find.byType(WebWalletProviderDropdown));
+    await tester.tap(find.byType(WalletProviderDropdown));
     await tester.pumpAndSettle();
     await tester.tap(find.text(name).last);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> enterWalletPhone(WidgetTester tester, String phone) async {
+    final phoneField = find.byType(TextField);
+    expect(phoneField, findsOneWidget);
+    await tester.enterText(phoneField, phone);
     await tester.pumpAndSettle();
   }
 
@@ -99,232 +76,137 @@ void main() {
     });
   }
 
-  testWidgets('My wallet uses the web layout and wording on desktop', (
+  testWidgets('desktop renders the Paymob wallet phone and provider form', (
     tester,
   ) async {
     await pumpAt(tester, const Size(1440, 900), const MyWalletScreen());
+
     expect(find.byType(WebWalletHeader), findsOneWidget);
-    expect(find.byType(WebWalletCard), findsOneWidget);
-    expect(find.byType(WebWalletProviderDropdown), findsOneWidget);
-    expect(find.text('my wallet'), findsOneWidget);
-    expect(find.text('AVAILABLE BALANCE'), findsOneWidget);
-    expect(find.text('Select a Provider'), findsOneWidget);
-    expect(find.text('Choose your wallet provider'), findsOneWidget);
-    expect(find.text('WALLET OWNER'), findsOneWidget);
-    expect(find.text('WALLET ID'), findsOneWidget);
-    expect(find.text('CONFIRM'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('My wallet keeps the CONFIRM action visible on desktop', (
-    tester,
-  ) async {
-    await pumpAt(tester, const Size(1440, 900), const MyWalletScreen());
-    final confirm = tester.getRect(find.text('CONFIRM'));
-    expect(confirm.top, greaterThanOrEqualTo(0));
-    expect(confirm.bottom, lessThanOrEqualTo(900));
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('My wallet keeps the mobile layout below the breakpoint', (
-    tester,
-  ) async {
-    await pumpAt(tester, const Size(375, 812), const MyWalletScreen());
-    expect(find.byType(WebWalletHeader), findsNothing);
+    expect(find.byType(WalletProviderDropdown), findsOneWidget);
     expect(find.byType(WebWalletCard), findsNothing);
     expect(find.byType(WebWalletProviderDropdown), findsNothing);
     expect(find.text('my wallet'), findsOneWidget);
+    expect(find.text('Amount to pay'), findsOneWidget);
+    expect(find.text('Wallet Phone Number'), findsOneWidget);
+    expect(find.text('Wallet Provider'), findsOneWidget);
+    expect(find.text('PAY WITH WALLET'), findsOneWidget);
+    expect(
+      find.textContaining('Make sure you have access to the registered wallet SIM'),
+      findsOneWidget,
+    );
+    expect(find.text('AVAILABLE BALANCE'), findsNothing);
+    expect(find.text('WALLET OWNER'), findsNothing);
+    expect(find.text('WALLET ID'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('amount is read-only and reflects the checkout total', (
+    tester,
+  ) async {
+    await pumpAt(tester, const Size(1440, 900), const MyWalletScreen());
+
+    expect(
+      find.text('EGP ${CheckoutCubit.instance.totalPrice.toStringAsFixed(2)}'),
+      findsOneWidget,
+    );
+    // The single editable field is the wallet phone; the amount is display-only.
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.text('PAY WITH WALLET'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('mobile-width layout keeps the Paymob wallet controls', (
+    tester,
+  ) async {
+    await pumpAt(tester, const Size(375, 812), const MyWalletScreen());
+
+    expect(find.byType(WebWalletHeader), findsNothing);
+    expect(find.byType(WebWalletCard), findsNothing);
+    expect(find.byType(WalletProviderDropdown), findsOneWidget);
+    expect(find.text('mobile wallet'), findsOneWidget);
+    expect(find.text('Wallet Phone Number'), findsOneWidget);
+    expect(find.text('PAY WITH WALLET'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('wallet phone validation blocks a checkout attempt', (
+    tester,
+  ) async {
+    await pumpAt(tester, const Size(1440, 900), const MyWalletScreen());
+
+    await tester.tap(find.text('PAY WITH WALLET'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Enter a valid 11-digit Egyptian number'), findsOneWidget);
+    expect(
+      find.text(
+        'Please enter a valid Egyptian mobile number (e.g. 010 1234 5678).',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(Dialog), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('provider is suggested from the phone and manual choice wins', (
+    tester,
+  ) async {
+    await pumpAt(tester, const Size(1440, 900), const MyWalletScreen());
+
+    await enterWalletPhone(tester, '010 1234 5678');
+    expect(find.text('Vodafone Cash'), findsOneWidget);
+
+    await pickProvider(tester, 'Orange Cash');
+    expect(find.text('Orange Cash'), findsOneWidget);
+
+    await enterWalletPhone(tester, '010 5555 5555');
+    expect(find.text('Orange Cash'), findsOneWidget);
+    expect(find.text('Vodafone Cash'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('valid wallet details open the Paymob confirmation dialog', (
+    tester,
+  ) async {
+    await pumpAt(tester, const Size(1440, 900), const MyWalletScreen());
+
+    await enterWalletPhone(tester, '+201012345678');
+    expect(find.text('Vodafone Cash'), findsOneWidget);
+
+    await tester.tap(find.text('PAY WITH WALLET'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(Dialog), findsOneWidget);
+    expect(find.text('Confirm Vodafone Cash Payment'), findsOneWidget);
+    expect(
+      find.text('EGP ${CheckoutCubit.instance.totalPrice.toStringAsFixed(2)}'),
+      findsNWidgets(2),
+    );
+    expect(find.text('from 010 1234 5678'), findsOneWidget);
+    expect(
+      find.textContaining('complete your wallet payment'),
+      findsOneWidget,
+    );
     expect(find.text('CONFIRM'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Selecting a provider updates the wallet card on desktop', (
-    tester,
-  ) async {
+  testWidgets('confirmation enters the shared checkout flow', (tester) async {
     await pumpAt(tester, const Size(1440, 900), const MyWalletScreen());
-    await tester.tap(find.byType(WebWalletProviderDropdown));
+    await enterWalletPhone(tester, '01012345678');
+
+    await tester.tap(find.text('PAY WITH WALLET'));
     await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Vodafone Cash').last);
-    await tester.pumpAndSettle();
-
-    // The selected provider shows both in the card header and in the dropdown.
-    expect(find.text('Vodafone Cash'), findsNWidgets(2));
-    expect(find.text('Select a Provider'), findsNothing);
-    expect(find.text('Choose your wallet provider'), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('Confirming with a zero balance shows the balance snackbar', (
-    tester,
-  ) async {
-    await pumpAt(tester, const Size(1440, 900), const MyWalletScreen());
     await tester.tap(find.text('CONFIRM'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
 
-    expect(
-      find.text(
-        'Your wallet balance is 0. Add money to your wallet to pay with it.',
-      ),
-      findsOneWidget,
-    );
-    // The wallet message uses the shared Orchid toast: 420px on desktop web.
-    expect(
-      _toastWidth(
-        tester,
-        'Your wallet balance is 0. Add money to your wallet to pay with it.',
-      ),
-      420,
-    );
-    expect(find.byType(WebWalletConfirmationDialog), findsNothing);
+    // The test harness has no authenticated user, so the shared checkout
+    // entry point rejects the order before any network call. The wallet-phone
+    // handoff contract itself is covered by PaymentPendingArgs tests.
+    expect(find.byType(Dialog), findsNothing);
+    expect(find.text('Please sign in to place an order'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
-
-  testWidgets('Zero balance snackbar keeps the mobile width on phones', (
-    tester,
-  ) async {
-    await pumpAt(tester, const Size(375, 812), const MyWalletScreen());
-    await tester.tap(find.text('CONFIRM'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(
-      find.text(
-        'Your wallet balance is 0. Add money to your wallet to pay with it.',
-      ),
-      findsOneWidget,
-    );
-    // Full-width phone toast, not the 420px desktop toast.
-    expect(
-      _toastWidth(
-        tester,
-        'Your wallet balance is 0. Add money to your wallet to pay with it.',
-      ),
-      greaterThan(340),
-    );
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('Wallet dialog stays desktop-sized with a pinned MediaQuery', (
-    tester,
-  ) async {
-    await pumpAtPinned(tester, const Size(1440, 900), const MyWalletScreen());
-    await tester.tap(find.byType(WebWalletProviderDropdown));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Vodafone Cash').last);
-    await tester.pumpAndSettle();
-
-    // A wallet needs money before CONFIRM opens the confirmation dialog.
-    await tester.tap(find.text('EGP ••••••••'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '500');
-    await tester.tap(find.text('SAVE'));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('CONFIRM'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(WebWalletConfirmationDialog), findsOneWidget);
-    final content = find
-        .descendant(
-          of: find.byType(WebWalletConfirmationDialog),
-          matching: find.byType(ConstrainedBox),
-        )
-        .first;
-    expect(tester.getSize(content).width, lessThanOrEqualTo(440));
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('Wallet balance is saved per provider', (tester) async {
-    await pumpAt(tester, const Size(1440, 900), const MyWalletScreen());
-
-    await pickProvider(tester, 'Vodafone Cash');
-    await tester.tap(find.byIcon(Icons.visibility_off_outlined).first);
-    await tester.pumpAndSettle();
-    expect(find.text('EGP 0.00'), findsOneWidget);
-
-    await tester.tap(find.text('EGP 0.00'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '250');
-    await tester.tap(find.text('SAVE'));
-    await tester.pumpAndSettle();
-    expect(find.text('EGP 250.00'), findsOneWidget);
-
-    // Switching wallets must not carry Vodafone's money over.
-    await pickProvider(tester, 'Orange Cash');
-    expect(find.text('EGP 250.00'), findsNothing);
-    expect(find.text('EGP 0.00'), findsOneWidget);
-
-    // Returning to Vodafone restores its own balance.
-    await pickProvider(tester, 'Vodafone Cash');
-    expect(find.text('EGP 250.00'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('Wallet ID is saved per provider', (tester) async {
-    await pumpAt(tester, const Size(1440, 900), const MyWalletScreen());
-
-    await pickProvider(tester, 'Vodafone Cash');
-    expect(find.text('•••• 4821'), findsOneWidget);
-
-    await tester.tap(find.text('•••• 4821'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '11112222');
-    await tester.tap(find.text('SAVE'));
-    await tester.pumpAndSettle();
-    expect(find.text('••••2222'), findsOneWidget);
-
-    // A different wallet keeps its own number.
-    await pickProvider(tester, 'Orange Cash');
-    expect(find.text('••••2222'), findsNothing);
-    expect(find.text('•••• 4821'), findsOneWidget);
-
-    await pickProvider(tester, 'Vodafone Cash');
-    expect(find.text('••••2222'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('Wallet choice and balance survive a reload (browser cache)', (
-    tester,
-  ) async {
-    await pumpAt(tester, const Size(1440, 900), const MyWalletScreen());
-
-    await pickProvider(tester, 'Vodafone Cash');
-    await tester.tap(find.byIcon(Icons.visibility_off_outlined).first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('EGP 0.00'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '320');
-    await tester.tap(find.text('SAVE'));
-    await tester.pumpAndSettle();
-    expect(find.text('EGP 320.00'), findsOneWidget);
-
-    // Simulate closing and reopening the browser: the whole tree is torn down
-    // and the screen mounts fresh, reading only the cached preferences.
-    await tester.pumpWidget(const SizedBox());
-    await pumpAt(tester, const Size(1440, 900), const MyWalletScreen());
-    await tester.pumpAndSettle();
-
-    // The wallet picked last comes back selected together with its balance.
-    expect(find.text('Vodafone Cash'), findsNWidgets(2));
-    expect(find.text('Select a Provider'), findsNothing);
-    await tester.tap(find.byIcon(Icons.visibility_off_outlined).first);
-    await tester.pumpAndSettle();
-    expect(find.text('EGP 320.00'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-}
-
-/// Width of the visible toast panel.
-///
-/// `find.byType(SnackBar)` reports the full-viewport slot the snackbar is
-/// aligned in; the visible panel is the nearest [Material] ancestor of the
-/// message text (`SnackBar` wraps its Material in `SizedBox(width: ...)` when
-/// `SnackBar.width` is set).
-double _toastWidth(WidgetTester tester, String message) {
-  final material = find
-      .ancestor(of: find.text(message), matching: find.byType(Material))
-      .first;
-  return tester.getSize(material).width;
 }

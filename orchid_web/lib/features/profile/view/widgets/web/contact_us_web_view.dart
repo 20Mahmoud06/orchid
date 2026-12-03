@@ -92,12 +92,6 @@ class ContactUsWebView extends StatelessWidget {
     final contactSection = WebContactSection(
       tiles: [
         WebContactTile(
-          icon: const Icon(Ionicons.call, size: 22, color: AppColors.black),
-          title: 'Call Us',
-          subtitle: '+20 110 080 1388',
-          onTap: () => onLaunchUrl('tel:+201100801388'),
-        ),
-        WebContactTile(
           icon: Image.asset(
             AppAssets.whatsappBlackIcon,
             width: 22,
@@ -105,8 +99,7 @@ class ContactUsWebView extends StatelessWidget {
             fit: BoxFit.contain,
           ),
           title: 'Chat With Us',
-          subtitle: '+20 110 080 1388',
-          onTap: () => onLaunchUrl('https://wa.me/201100801388'),
+          subtitle: '@Orchid',
         ),
         WebContactTile(
           icon: const Icon(

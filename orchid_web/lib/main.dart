@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'core/supabase_config.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 import 'core/app_keys.dart';
 import 'features/bouquet/cubit/bouquet_cubit.dart';
@@ -13,14 +14,16 @@ import 'core/router/app_routes.dart';
 import 'core/theme/app_page_transitions.dart';
 import 'features/auth/recovery_link_handler.dart';
 import 'features/cart/cubit/cart_cubit.dart';
+import 'features/order/cubit/orders_cubit.dart';
 import 'shared/widgets/web_home_button.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Supabase.initialize(
-    url: 'https://krfzptcxdjzgylqwiulv.supabase.co',
-    publishableKey: 'sb_publishable_zihRKfJx8aa2Ga8E-ayqvA_3E9j_3ED',
+    url: OrchidSupabaseConfig.url,
+    publishableKey: OrchidSupabaseConfig.publishableKey,
   );
+  OrdersCubit.instance.init();
   // App-lifetime deep-link listener: password recovery links can arrive at any
   // time, not only during startup.
   RecoveryLinkHandler.instance.init();

@@ -1,9 +1,9 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 import {
-  asInt,
   asString,
   json,
+  parsePaymobAmountCents,
   readCallbackBody,
   requireEnv,
   verifyPaymobHmac,
@@ -115,7 +115,10 @@ Deno.serve(async (req: Request) => {
 
   const paymobOrderId = asString(callback.order?.id);
   const merchantOrderId = asString(callback.order?.merchant_order_id);
-  const amountCents = asInt(callback.amount_cents);
+  const amountCents = parsePaymobAmountCents(callback.amount_cents);
+  if (amountCents === null) {
+    return json({ error: "invalid transaction amount" }, 400);
+  }
   const currency = asString(callback.currency);
   const success = callback.success === true;
   const pending = success ? false : callback.pending === true;

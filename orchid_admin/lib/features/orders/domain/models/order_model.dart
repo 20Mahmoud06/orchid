@@ -71,6 +71,8 @@ class Order {
     required this.serviceFee,
     required this.total,
     required this.paymentMethod,
+    this.paymentStatus = 'unpaid',
+    this.fulfillmentEligibleOverride,
     required this.userId,
     required this.createdAt,
     required this.updatedAt,
@@ -91,6 +93,8 @@ class Order {
   final double serviceFee;
   final double total;
   final String paymentMethod;
+  final String paymentStatus;
+  final bool? fulfillmentEligibleOverride;
   final String userId;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -104,6 +108,44 @@ class Order {
       items.fold(0, (sum, item) => sum + item.total);
 
   int get itemCount => items.fold(0, (sum, item) => sum + item.quantity);
+
+  /// Fulfillment eligibility:
+  /// - COD (`cash`) orders remain eligible under existing COD rules.
+  /// - Online (`card` / `wallet`) orders are eligible only when payment is
+  ///   settled (`paid`) and no unresolved/disputed attempt exists (enforced
+  ///   authoritatively on the backend via `is_order_fulfillment_eligible`).
+  bool get isFulfillmentEligible {
+    if (fulfillmentEligibleOverride != null) {
+      return fulfillmentEligibleOverride!;
+    }
+    return paymentMethod == 'cash' ||
+        ((paymentMethod == 'card' || paymentMethod == 'wallet') &&
+            paymentStatus == 'paid');
+  }
+
+  Order copyWith({bool? fulfillmentEligibleOverride}) => Order(
+    id: id,
+    orderCode: orderCode,
+    status: status,
+    deliveryDate: deliveryDate,
+    orderTime: orderTime,
+    deliveryAddress: deliveryAddress,
+    deliveryFee: deliveryFee,
+    serviceFee: serviceFee,
+    total: total,
+    paymentMethod: paymentMethod,
+    paymentStatus: paymentStatus,
+    fulfillmentEligibleOverride:
+        fulfillmentEligibleOverride ?? this.fulfillmentEligibleOverride,
+    userId: userId,
+    createdAt: createdAt,
+    updatedAt: updatedAt,
+    items: items,
+    message: message,
+    additionalNotes: additionalNotes,
+    customerName: customerName,
+    customerPhone: customerPhone,
+  );
 
   factory Order.fromRow(
     Map<String, dynamic> row, {
@@ -125,6 +167,7 @@ class Order {
       serviceFee: (row['service_fee'] as num?)?.toDouble() ?? 0,
       total: (row['total'] as num?)?.toDouble() ?? 0,
       paymentMethod: row['payment_method'] as String? ?? '',
+      paymentStatus: row['payment_status'] as String? ?? 'unpaid',
       userId: row['user_id'] as String? ?? '',
       message: row['message'] as String?,
       additionalNotes: row['additional_notes'] as String?,

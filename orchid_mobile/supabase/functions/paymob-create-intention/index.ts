@@ -65,6 +65,22 @@ function mapRpcError(message: string): { status: number; error: string } {
       error: "A payment is already being started. Please wait a moment.",
     };
   }
+  if (message.includes("another payment provider is in progress")) {
+    return {
+      status: 409,
+      error: "Another payment for this order is already in progress.",
+    };
+  }
+  // Phase 1: card stays on Paymob; new wallet attempts move to Kashier in a
+  // later phase. Historical (paymob, wallet) rows with a checkout URL are
+  // returned before this point, so resume still works.
+  if (message.includes("new Paymob wallet attempts are disabled")) {
+    return {
+      status: 409,
+      error:
+        "Mobile wallet payments are temporarily unavailable. Please use Cash on Delivery or Card.",
+    };
+  }
   if (
     message.includes("order total is inconsistent") ||
     message.includes("order pricing is inconsistent") ||
@@ -92,21 +108,26 @@ function mapRpcError(message: string): { status: number; error: string } {
       error: "This order can no longer be paid online.",
     };
   }
-  if (message.includes("not a card order")) {
+  if (
+    message.includes("not a card order") ||
+    message.includes("not a card or wallet order")
+  ) {
     return {
       status: 409,
-      error: "This order is not set up for card payment.",
+      error: "This order is not set up for online payment.",
     };
   }
   if (message.includes("does not belong")) {
     return { status: 403, error: "This order is not available." };
   }
-  if (message.includes("order not found") || message.includes("missing order")) {
+  if (
+    message.includes("order not found") || message.includes("missing order")
+  ) {
     return { status: 404, error: "This order is not available." };
   }
   return {
     status: 500,
-    error: "Could not start the card payment. Please try again.",
+    error: "Could not start the payment. Please try again.",
   };
 }
 
@@ -132,14 +153,14 @@ Deno.serve(async (req: Request) => {
     ? authHeader.slice("Bearer ".length)
     : "";
   if (!token) {
-    return corsJson({ error: "Please sign in to pay by card." }, 401);
+    return corsJson({ error: "Please sign in to complete payment." }, 401);
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   if (!supabaseUrl || !serviceKey) {
     console.error("paymob-create-intention: missing Supabase environment");
-    return corsJson({ error: "Card payments are not configured yet." }, 503);
+    return corsJson({ error: "Online payments are not configured yet." }, 503);
   }
 
   const admin = createClient(supabaseUrl, serviceKey, {
@@ -151,7 +172,10 @@ Deno.serve(async (req: Request) => {
     error: userError,
   } = await admin.auth.getUser(token);
   if (userError || !user) {
-    return corsJson({ error: "Please sign in again to pay by card." }, 401);
+    return corsJson(
+      { error: "Please sign in again to complete payment." },
+      401,
+    );
   }
 
   let body: unknown;
@@ -167,6 +191,9 @@ Deno.serve(async (req: Request) => {
   if (!isUuid(orderId)) {
     return corsJson({ error: "A valid order id is required." }, 400);
   }
+  const walletPhone = body !== null && typeof body === "object"
+    ? asString((body as Record<string, unknown>).wallet_phone)
+    : null;
 
   // --------------------------------------------------------------------------
   // Configuration (fail closed; never reveal which secret is missing)
@@ -174,6 +201,7 @@ Deno.serve(async (req: Request) => {
   let secretKey: string;
   let publicKey: string;
   let integrationId: number;
+  let walletIntegrationId: number | undefined;
   let baseUrl: string;
   let notificationUrl: string;
   let redirectionUrl: string | undefined;
@@ -185,6 +213,19 @@ Deno.serve(async (req: Request) => {
     integrationId = Number(rawIntegrationId);
     if (!Number.isInteger(integrationId) || integrationId <= 0) {
       throw new Error("PAYMOB_CARD_INTEGRATION_ID must be a positive integer");
+    }
+
+    // Optional wallet integration — only added to payment_methods when configured.
+    const rawWalletId = optionalEnv("PAYMOB_WALLET_INTEGRATION_ID");
+    if (rawWalletId) {
+      const parsed = Number(rawWalletId);
+      if (Number.isInteger(parsed) && parsed > 0) {
+        walletIntegrationId = parsed;
+      } else {
+        console.warn(
+          "paymob-create-intention: PAYMOB_WALLET_INTEGRATION_ID is set but not a positive integer — ignoring",
+        );
+      }
     }
 
     baseUrl = optionalEnv("PAYMOB_BASE_URL") ?? "https://accept.paymob.com";
@@ -201,7 +242,7 @@ Deno.serve(async (req: Request) => {
       "paymob-create-intention: configuration error",
       error instanceof Error ? error.message : "unknown",
     );
-    return corsJson({ error: "Card payments are not configured yet." }, 503);
+    return corsJson({ error: "Online payments are not configured yet." }, 503);
   }
 
   // --------------------------------------------------------------------------
@@ -231,7 +272,7 @@ Deno.serve(async (req: Request) => {
   if (!attemptId || amountCents === null || amountCents <= 0) {
     console.error("paymob-create-intention: invalid attempt payload");
     return corsJson(
-      { error: "Could not start the card payment. Please try again." },
+      { error: "Could not start the payment. Please try again." },
       500,
     );
   }
@@ -310,6 +351,21 @@ Deno.serve(async (req: Request) => {
     return corsJson({ error: "This order is not available." }, 403);
   }
 
+  // Defense in depth: the database already rejects a new Paymob wallet
+  // attempt. Never create a Paymob wallet intention if an older function body
+  // or schema lets this request through. A historical wallet checkout URL was
+  // already returned above.
+  if (order.payment_method === "wallet") {
+    await failAttempt("New Paymob wallet attempts are disabled");
+    return corsJson(
+      {
+        error:
+          "Mobile wallet payments are temporarily unavailable. Please use Cash on Delivery or Card.",
+      },
+      409,
+    );
+  }
+
   const { data: profileData, error: profileError } = await admin
     .from("profiles")
     .select("username, phone, address")
@@ -325,7 +381,10 @@ Deno.serve(async (req: Request) => {
 
   const profile = (profileData ?? {}) as ProfileRow;
   const email = user.email?.trim();
-  const phone = normalizeEgyptPhone(profile.phone ?? user.phone ?? "");
+  const rawPhone = (order.payment_method === "wallet" && walletPhone)
+    ? walletPhone
+    : (profile.phone ?? user.phone ?? "");
+  const phone = normalizeEgyptPhone(rawPhone);
   const street = (order.delivery_address ?? profile.address ?? "").trim();
   const { firstName, lastName } = splitName(
     profile.username ?? (user.user_metadata?.full_name as string | undefined) ??
@@ -336,7 +395,7 @@ Deno.serve(async (req: Request) => {
     await failAttempt("Customer has no email for billing data");
     return corsJson(
       {
-        error: "Add an email address to your account before paying by card.",
+        error: "Add an email address to your account before paying.",
       },
       400,
     );
@@ -345,7 +404,9 @@ Deno.serve(async (req: Request) => {
     await failAttempt("Customer has no valid phone for billing data");
     return corsJson(
       {
-        error: "Add a phone number to your profile before paying by card.",
+        error: order.payment_method === "wallet"
+          ? "Please provide a valid Egyptian phone number for your mobile wallet."
+          : "Add a phone number to your profile before paying.",
       },
       400,
     );
@@ -354,7 +415,7 @@ Deno.serve(async (req: Request) => {
     await failAttempt("Customer has no delivery address for billing data");
     return corsJson(
       {
-        error: "Add a delivery address before paying by card.",
+        error: "Add a delivery address before paying.",
       },
       400,
     );
@@ -375,10 +436,32 @@ Deno.serve(async (req: Request) => {
     postal_code: "00000",
   };
 
+  const paymentMethod =
+    (order.payment_method ?? asString(attempt?.payment_method))?.toLowerCase();
+  let selectedIntegrationId: number;
+  if (paymentMethod === "wallet") {
+    if (!walletIntegrationId) {
+      console.error(
+        "paymob-create-intention: PAYMOB_WALLET_INTEGRATION_ID is not configured for wallet order",
+      );
+      await failAttempt("Mobile wallet integration is not configured");
+      return corsJson(
+        {
+          error:
+            "Mobile wallet payments are temporarily unavailable. Please use Cash on Delivery or Card.",
+        },
+        503,
+      );
+    }
+    selectedIntegrationId = walletIntegrationId;
+  } else {
+    selectedIntegrationId = integrationId;
+  }
+
   const intentionPayload: Record<string, unknown> = {
     amount: amountCents,
     currency,
-    payment_methods: [integrationId],
+    payment_methods: [selectedIntegrationId],
     items: [
       {
         name: `Orchid order ${order.order_code ?? order.id}`,
@@ -398,14 +481,27 @@ Deno.serve(async (req: Request) => {
     // Paymob documents that the checkout client secret expires in one hour.
     // Keep this slightly below the database's expiry guard.
     expiration: 3300,
-    notification_url: notificationUrl,
     extras: {
       order_id: order.id,
       order_code: order.order_code,
     },
   };
+  // Paymob documents notification_url as supported for all payment methods.
+  // Include it for wallet as well so the verified webhook receives the final
+  // transaction result regardless of the dashboard callback configuration.
+  intentionPayload.notification_url = notificationUrl;
   if (redirectionUrl) {
-    intentionPayload.redirection_url = redirectionUrl;
+    const redirect = new URL(redirectionUrl);
+
+    // Target the dedicated Payment Return page while preserving Flutter Web
+    // hash routing and appending the Orchid order ID.
+    const [, hashQuery = ""] = redirect.hash.split("?");
+    const hashParams = new URLSearchParams(hashQuery);
+
+    hashParams.set("order_id", order.id);
+
+    redirect.hash = `#/payment-return?${hashParams.toString()}`;
+    intentionPayload.redirection_url = redirect.toString();
   }
 
   // --------------------------------------------------------------------------
@@ -450,14 +546,18 @@ Deno.serve(async (req: Request) => {
   }
 
   if (!paymobResponse.ok) {
+    const paymobErrorBody = await paymobResponse.text();
+
     console.error(
       "paymob-create-intention: Paymob rejected the intention",
-      paymobResponse.status,
+      JSON.stringify({
+        status: paymobResponse.status,
+        body: paymobErrorBody.slice(0, 2000),
+      }),
     );
 
     const status = paymobResponse.status;
-    const definitelyRejected =
-      status >= 400 &&
+    const definitelyRejected = status >= 400 &&
       status < 500 &&
       status !== 408 &&
       status !== 425 &&

@@ -9,6 +9,7 @@ import '../../utils/bouquet_naming.dart';
 import '../../../cart/cubit/cart_cubit.dart';
 import '../../../cart/models/cart_item.dart';
 import '../../../checkout/cubit/checkout_cubit.dart';
+import '../../../checkout/data/custom_bouquet_pricing.dart';
 import '../../../inspiration/models/inspiration_item.dart';
 import '../widgets/view_bouquet_mobile_view.dart';
 import '../widgets/web/view_bouquet_web_view.dart';
@@ -206,9 +207,19 @@ class ViewBouquetScreen extends StatelessWidget {
       return;
     }
 
+    // An inspiration bouquet stores the prices that were current when it was
+    // curated. Ordering it must use the live catalog: `create_order` reprices
+    // the composition from `products` and rejects a stale snapshot with
+    // "price changed while you were shopping".
     final total = inspiration.flowers.fold<int>(
       0,
-      (sum, flower) => sum + flower.unitPrice * flower.quantity,
+      (sum, flower) =>
+          sum +
+          CustomBouquetPricing.priceOrFallback(
+            flower.productId,
+            flower.unitPrice,
+          ) *
+              flower.quantity,
     );
     final totalFlowerCount = inspiration.flowers.fold<int>(
       0,
@@ -246,7 +257,10 @@ class ViewBouquetScreen extends StatelessWidget {
             CartItemComponent(
               name: flower.name,
               quantity: flower.quantity,
-              unitPrice: flower.unitPrice,
+              unitPrice: CustomBouquetPricing.priceOrFallback(
+                flower.productId,
+                flower.unitPrice,
+              ),
               productId: flower.productId,
               imagePath: usesUploadedPhoto
                   ? inspiration.imagePath

@@ -25,6 +25,9 @@ class CatalogCubit extends Cubit<CatalogState> {
   @visibleForTesting
   void seed(CatalogLoaded state) => emit(state);
 
+  @visibleForTesting
+  static Future<List<Map<String, dynamic>>> Function()? debugFetchProducts;
+
   static const String _bucket = 'product-images';
   static const String _allFlowersTab = 'All flowers';
   static const String _allBouquetsTab = 'All bouquets';
@@ -61,27 +64,40 @@ class CatalogCubit extends Cubit<CatalogState> {
 
   bool get isLoaded => state is CatalogLoaded;
 
-  bool get isLoading => state is CatalogLoading;
+  bool get isLoading =>
+      state is CatalogLoading ||
+      (state is CatalogLoaded && (state as CatalogLoaded).isRefreshing);
 
-  Object? get error =>
-      state is CatalogFailure ? (state as CatalogFailure).error : null;
+  Object? get error => state is CatalogFailure
+      ? (state as CatalogFailure).error
+      : state is CatalogLoaded
+      ? (state as CatalogLoaded).refreshError
+      : null;
 
   /// Fetches the active catalog. Safe to call from every screen: the first
   /// call fetches, later calls are no-ops unless [force] re-fetches.
   Future<void> load({bool force = false}) async {
-    if (state is CatalogLoading || (state is CatalogLoaded && !force)) return;
+    if (isLoading || (state is CatalogLoaded && !force)) return;
     // Deferred so calls made from `initState` never emit in the middle of a
     // build.
     await Future<void>.microtask(() {});
-    if (state is CatalogLoading || (state is CatalogLoaded && !force)) return;
+    if (isLoading || (state is CatalogLoaded && !force)) return;
 
-    emit(const CatalogLoading());
+    final previous = _loaded;
+    if (previous == null) {
+      emit(const CatalogLoading());
+    } else {
+      emit(previous.copyWith(isRefreshing: true, clearRefreshError: true));
+    }
     try {
-      final rows = await Supabase.instance.client
-          .from('products')
-          .select('id, name, price, type, image_path, categories(name)')
-          .eq('is_active', true)
-          .order('created_at', ascending: false);
+      final fetch = debugFetchProducts;
+      final rows = fetch != null
+          ? await fetch()
+          : await Supabase.instance.client
+                .from('products')
+                .select('id, name, price, type, image_path, categories(name)')
+                .eq('is_active', true)
+                .order('created_at', ascending: false);
 
       final flowers = <FlowerItem>[];
       final bouquets = <BouquetItem>[];
@@ -109,7 +125,11 @@ class CatalogCubit extends Cubit<CatalogState> {
         ),
       );
     } catch (e) {
-      emit(CatalogFailure(e));
+      if (previous == null) {
+        emit(CatalogFailure(e));
+      } else {
+        emit(previous.copyWith(isRefreshing: false, refreshError: e));
+      }
     }
   }
 

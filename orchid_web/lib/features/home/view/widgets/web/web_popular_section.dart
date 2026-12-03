@@ -89,7 +89,11 @@ class WebPopularSection extends StatelessWidget {
                 price: item.price,
                 isFavorite: isFavorite(item.id),
                 onToggle: () => onToggleFavorite(item.id),
-                onTap: () => Navigator.pushNamed(context, viewAllRoute),
+                onTap: () => Navigator.pushNamed(
+                  context,
+                  viewAllRoute,
+                  arguments: item.id,
+                ),
               );
             },
           ),

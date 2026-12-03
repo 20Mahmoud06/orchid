@@ -1,5 +1,6 @@
 import 'package:ORCHID/features/profile/view/screens/contact_us_screen.dart';
 import 'package:ORCHID/features/profile/view/widgets/web/web_contact_widgets.dart';
+import 'package:ORCHID/features/profile/view/widgets/contact_section_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -65,12 +66,41 @@ void main() {
     expect(find.byType(WebContactSection), findsOneWidget);
     expect(find.text('contact us'), findsOneWidget);
     expect(find.text('HOW CAN WE HELP YOU ?'), findsOneWidget);
-    expect(find.text('Call Us'), findsOneWidget);
     expect(find.text('Chat With Us'), findsOneWidget);
+    expect(find.text('@Orchid'), findsOneWidget);
+    expect(find.text('+20 110 080 1388'), findsNothing);
+    expect(find.text('Call Us'), findsNothing);
     expect(find.text('E-mail'), findsOneWidget);
+    expect(find.text('orchidflowershop@gmail.com'), findsOneWidget);
     expect(find.text('Our Location'), findsOneWidget);
+    expect(find.text('Egypt, Ismailia'), findsOneWidget);
+    expect(find.byType(WebContactTile), findsNWidgets(3));
+    expect(
+      find.ancestor(of: find.text('@Orchid'), matching: find.byType(InkWell)),
+      findsNothing,
+    );
+    expect(
+      find.ancestor(
+        of: find.text('@Orchid'),
+        matching: find.byType(MouseRegion),
+      ),
+      findsNothing,
+    );
+    expect(
+      tester.getTopLeft(find.text('Chat With Us')).dy,
+      lessThan(tester.getTopLeft(find.text('E-mail')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('E-mail')).dy,
+      lessThan(tester.getTopLeft(find.text('Our Location')).dy),
+    );
     expect(find.text('Follow Us'), findsOneWidget);
     expect(find.text('stay in bloom with ORCHID'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.text('@Orchid'));
+    await tester.tap(find.text('@Orchid'));
+    await tester.pump();
+    expect(find.text('@Orchid'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -79,7 +109,16 @@ void main() {
   ) async {
     await pumpAt(tester, const Size(375, 812), const ContactUsScreen());
     expect(find.byType(WebContactSection), findsNothing);
-    expect(find.text('Call Us'), findsOneWidget);
+    expect(find.text('Call Us'), findsNothing);
+    expect(find.text('@Orchid'), findsOneWidget);
+    expect(find.text('+20 110 080 1388'), findsNothing);
+    expect(find.text('E-mail'), findsOneWidget);
+    expect(find.text('Our Location'), findsOneWidget);
+    expect(find.byType(ContactSectionTile), findsNWidgets(3));
+    expect(
+      find.ancestor(of: find.text('@Orchid'), matching: find.byType(InkWell)),
+      findsNothing,
+    );
     expect(tester.takeException(), isNull);
   });
 }

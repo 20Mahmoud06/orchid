@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../shared/widgets/custom_text.dart';
@@ -33,32 +32,32 @@ class WalletProviderDropdownTrigger extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18.r),
-        border: Border.all(color: borderColor, width: isSelected ? 2.w : 1.5.w),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: borderColor, width: isSelected ? 1.5 : 1),
         boxShadow: [
           if (isSelected)
             BoxShadow(
-              color: selectedProvider!.brandColor.withValues(alpha: 0.12),
-              blurRadius: 12.r,
-              offset: Offset(0, 6.h),
+              color: selectedProvider!.brandColor.withValues(alpha: 0.08),
+              blurRadius: 4,
+              offset: const Offset(0, 1),
             ),
         ],
       ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(18.r),
+        borderRadius: BorderRadius.circular(10),
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 6.h),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           child: Row(
             children: [
               Container(
-                width: 32.r,
-                height: 32.r,
+                width: 24,
+                height: 24,
                 decoration: BoxDecoration(
                   color: isSelected
                       ? selectedProvider!.lightColor
                       : AppColors.incrementButton.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10.r),
+                  borderRadius: BorderRadius.circular(6),
                   border: Border.all(
                     color: isSelected
                         ? selectedProvider!.brandColor.withValues(alpha: 0.25)
@@ -73,23 +72,17 @@ class WalletProviderDropdownTrigger extends StatelessWidget {
                   color: isSelected
                       ? selectedProvider!.brandColor
                       : AppColors.textGrey,
-                  size: 18.r,
+                  size: 14,
                 ),
               ),
-              SizedBox(width: 12.w),
+              const SizedBox(width: 8),
               Expanded(
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 250),
+                  duration: const Duration(milliseconds: 200),
                   transitionBuilder: (child, animation) {
                     return FadeTransition(
                       opacity: animation,
-                      child: SlideTransition(
-                        position: Tween<Offset>(
-                          begin: const Offset(0.1, 0),
-                          end: Offset.zero,
-                        ).animate(animation),
-                        child: child,
-                      ),
+                      child: child,
                     );
                   },
                   child: isSelected
@@ -97,35 +90,35 @@ class WalletProviderDropdownTrigger extends StatelessWidget {
                           key: ValueKey(selectedProvider!.name),
                           text: selectedProvider!.name,
                           textColor: textColor,
-                          fontSize: 15.sp,
+                          fontSize: 13,
                           fontWeight: FontWeight.w600,
                         )
                       : CustomText(
                           key: ValueKey(hintText),
                           text: hintText,
                           textColor: AppColors.textGrey,
-                          fontSize: 14.sp,
+                          fontSize: 13,
                           fontWeight: FontWeight.w500,
                         ),
                 ),
               ),
               AnimatedRotation(
                 turns: isMenuOpen ? 0.5 : 0,
-                duration: const Duration(milliseconds: 250),
+                duration: const Duration(milliseconds: 200),
                 child: Container(
-                  padding: EdgeInsets.all(6.r),
+                  padding: const EdgeInsets.all(2),
                   decoration: BoxDecoration(
                     color: isSelected
                         ? selectedProvider!.lightColor.withValues(alpha: 0.4)
-                        : AppColors.incrementButton.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(10.r),
+                        : AppColors.incrementButton.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(6),
                   ),
                   child: Icon(
                     Icons.arrow_drop_down,
                     color: isSelected
                         ? selectedProvider!.brandColor
                         : AppColors.textGrey,
-                    size: 24.r,
+                    size: 18,
                   ),
                 ),
               ),

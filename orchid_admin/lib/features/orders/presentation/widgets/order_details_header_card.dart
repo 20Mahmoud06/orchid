@@ -34,6 +34,7 @@ class OrderDetailsHeaderCard extends StatelessWidget {
               final actions = OrderStatusActions(
                 status: order.status,
                 onStatusChanged: onStatusChanged,
+                isFulfillmentEligible: order.isFulfillmentEligible,
               );
 
               if (stack) {

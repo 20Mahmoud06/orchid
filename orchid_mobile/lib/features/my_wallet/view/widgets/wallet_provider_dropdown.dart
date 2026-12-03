@@ -31,14 +31,18 @@ class _WalletProviderDropdownState extends State<WalletProviderDropdown>
   Size _containerSize = Size.zero;
   OverlayEntry? _barrierEntry;
 
-  late final AnimationController _menuAnimationController = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 250),
-  );
+  late final AnimationController _menuAnimationController;
 
   @override
   void initState() {
     super.initState();
+    // Built here rather than lazily: a `late final` initialiser that has not
+    // run yet would otherwise be constructed inside `dispose()`, which looks up
+    // a TickerMode ancestor on an already deactivated element and throws.
+    _menuAnimationController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 250),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _updateContainerSize();
     });

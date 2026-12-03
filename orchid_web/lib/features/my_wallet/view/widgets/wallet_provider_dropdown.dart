@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 import 'wallet_provider.dart';
 import 'wallet_provider_dropdown_trigger.dart';
@@ -69,17 +68,19 @@ class _WalletProviderDropdownState extends State<WalletProviderDropdown>
     final Offset offset = renderBox.localToGlobal(Offset.zero);
     _containerSize = renderBox.size;
 
-    // Calculate available space below, and adjust if needed (simple clamp)
+    // Keep the desktop menu compact. This control is also used by the narrow
+    // web layout, so the available viewport height—not the ScreenUtil scale—
+    // determines its maximum height.
     final screenHeight = MediaQuery.of(context).size.height;
     final maxMenuHeight =
-        (screenHeight - offset.dy - _containerSize.height - 100.h).clamp(
+        (screenHeight - offset.dy - _containerSize.height - 72).clamp(
           0.0,
-          300.h,
+          200.0,
         );
 
     _overlayEntry = OverlayEntry(
       builder: (context) => Positioned(
-        top: offset.dy + _containerSize.height + 8.h,
+        top: offset.dy + _containerSize.height + 6,
         left: offset.dx,
         width: _containerSize.width,
         child: AnimatedBuilder(

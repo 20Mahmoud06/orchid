@@ -13,7 +13,9 @@ import '../widgets/web/confirm_web_view.dart';
 
 /// Order confirmation screen shown after a successful checkout.
 class ConfirmScreen extends StatefulWidget {
-  const ConfirmScreen({super.key});
+  const ConfirmScreen({super.key, this.orderCode});
+
+  final String? orderCode;
 
   @override
   State<ConfirmScreen> createState() => _ConfirmScreenState();
@@ -26,8 +28,13 @@ class _ConfirmScreenState extends State<ConfirmScreen> {
   @override
   void initState() {
     super.initState();
-    final code = CheckoutCubit.instance.lastOrderCode;
-    _orderCode = code == null || code.isEmpty ? '—' : '#$code';
+    final explicitCode = widget.orderCode?.trim();
+    final code = (explicitCode != null && explicitCode.isNotEmpty)
+        ? explicitCode
+        : CheckoutCubit.instance.lastOrderCode?.trim();
+    _orderCode = (code == null || code.isEmpty)
+        ? '—'
+        : (code.startsWith('#') ? code : '#$code');
     _username = UserProfile.instance.username;
   }
 

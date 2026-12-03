@@ -12,6 +12,6 @@ class CheckoutLineItem {
   final String name;
   final String image;
   final String description;
-  final int price;
+  final int? price;
   final int quantity;
 }

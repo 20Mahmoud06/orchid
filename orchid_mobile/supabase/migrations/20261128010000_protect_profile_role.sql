@@ -1,0 +1,141 @@
+-- Forward-only migration: stop customers from escalating themselves to Admin
+-- through public.profiles.role.
+--
+-- Problem
+-- -------
+-- 20261009000000 granted table-level INSERT, UPDATE on public.profiles to
+-- `authenticated`, and the "users update own profile" policy only constrains
+-- which *row* is touched (id = auth.uid()). A signed-in customer could
+-- therefore send
+--     PATCH /rest/v1/profiles?id=eq.<own uid>   { "role": "admin" }
+-- and become an admin. Every authorization decision in this project reads that
+-- column: public.is_admin(), the "admins ..." RLS policies, the fulfillment
+-- eligibility function/RPC and its order trigger.
+--
+-- State of the live database (verified, and not all of it is in this repository)
+-- ---------------------------------------------------------------------------
+-- public.profiles, public.user_role, public.is_admin() and the profiles
+-- policies exist in the linked project but were created directly in the
+-- database: no migration here creates them. The database also already carries
+-- a trigger that is absent from migration history:
+--
+--     protect_profile_role BEFORE UPDATE ON public.profiles
+--       -> public.prevent_role_escalation()   (SECURITY DEFINER, owner postgres)
+--
+-- It raises 'Only admins can change user roles' when auth.uid() is not null,
+-- the role actually changes, and the caller is not an admin. Two limits matter
+-- here:
+--   * it is UPDATE-only. There is no INSERT branch, so profile creation is not
+--     covered by it at all;
+--   * it is schema drift. It exists in the database and not in this repository,
+--     so it is not reproducible from migrations and cannot be relied on as the
+--     control that ships with the schema.
+-- This migration does not create, drop, alter or depend on that trigger. It is
+-- left exactly as it is; the privileges below are the migration-owned control
+-- and an independent second layer in front of it.
+--
+-- Chosen protection: column-level privileges
+-- ------------------------------------------
+-- * A table-level grant always covers every column and a column grant cannot
+--   subtract from it, so the table-level INSERT/UPDATE grants must be revoked
+--   before per-column grants can restrict anything. They are revoked from
+--   PUBLIC and anon as well, so a future default-privilege change cannot
+--   silently re-open the write path.
+-- * PostgreSQL enforces column privileges in the executor, before RLS, before
+--   any row is read and before the BEFORE UPDATE trigger runs. A PostgREST
+--   request can only exercise the privileges of its own role (`authenticated`),
+--   so a customer cannot reach `role` whatever JSON body, PATCH/upsert mode or
+--   filter it sends, and the attempt fails with 42501 permission denied.
+-- * Defense in depth: the privileges also cover INSERT, which the existing
+--   trigger does not, and they keep holding if that trigger is ever dropped,
+--   disabled or re-created by different drift. Privileges are fail-closed: a
+--   new write path cannot forget them the way it can forget a trigger, and a
+--   granted column that is later dropped makes this migration fail loudly
+--   instead of silently widening the grant.
+-- * The UPDATE grant list is an allowlist on purpose: any column that does not
+--   exist today (for example a future `is_admin` flag) is not customer-writable
+--   either.
+-- * INSERT is revoked and nothing is granted back at table or column level; see
+--   "Signup and INSERT" below for why that costs nothing.
+--
+-- Signup and INSERT
+-- -----------------
+-- * After this migration an `authenticated` session cannot INSERT into
+--   public.profiles at all - not a row of its own and not a single allowlisted
+--   column. That is deliberate. Granting INSERT on a column list would keep row
+--   creation reachable from a REST client and would only protect `role` because
+--   it happens to be excluded today; every column added later would need a
+--   conscious decision to stay out of the list. With no INSERT privilege,
+--   `role` is unreachable by construction and a client-supplied role on a new
+--   row cannot be attempted at all.
+-- * The existing RLS policy "users insert own profile" (FOR INSERT, WITH CHECK
+--   id = auth.uid()) is left exactly as it is. Row-level security can only
+--   narrow a privilege that is actually held, so the policy stays in the schema
+--   but is ineffective while no INSERT privilege exists: a signed-in request is
+--   refused at the privilege check (42501 permission denied), before RLS or any
+--   row is evaluated. It is left in place rather than deleted because it is
+--   live drift that documents the previous intent; restoring the grant would
+--   restore the old behaviour, which is the thing this migration removes.
+-- * Signup is untouched because it never uses the `authenticated` role.
+--   auth.users has an AFTER INSERT trigger on_auth_user_created ->
+--   public.handle_new_user() (SECURITY DEFINER, owner postgres), which inserts
+--   the profile row itself with the literal 'user'. It runs with the function
+--   owner's privileges, so this REVOKE does not affect it, and it is not
+--   granted anything here.
+-- * No application code requires an authenticated direct INSERT on
+--   public.profiles. orchid_mobile, orchid_web, orchid_admin and the Edge
+--   Functions only SELECT and UPDATE profiles (the signup row is created by
+--   handle_new_user()); there is no `.insert()`/`.upsert()` against this table
+--   anywhere in the repository.
+--
+-- Preserved
+-- ---------
+-- * Normal profile editing by the owner, using exactly the columns written by
+--   the mobile and web apps: username, phone, whatsapp, address,
+--   profile_image, is_profile_complete (the completeProfile and editProfile
+--   payloads in orchid_mobile and orchid_web). Neither app writes `role`.
+-- * Role assignment for the paths that legitimately own it: the SQL
+--   Editor/postgres (table owner, and owner of prevent_role_escalation and
+--   update_updated_at). Note that `service_role` holds SELECT only on
+--   public.profiles in the live database: this migration neither grants nor
+--   removes a service_role write path, and Edge Functions must not be assumed
+--   to have INSERT/UPDATE on this table.
+-- * Existing rows, including existing Admin profiles, are not read or
+--   rewritten; only privileges change. public.is_admin(), the "admins ..."
+--   policies and the Admin app's read of `role` keep working.
+-- * SELECT stays table-level: a user still reads their own row through
+--   "users read own profile", and the Admin app still reads every profile
+--   through "admins read all profiles".
+--
+-- Deliberate behaviour change
+-- ---------------------------
+-- After this migration an `authenticated` session can no longer write
+-- profiles.role through REST/PostgREST, admins included: the existing trigger
+-- let an admin session manage roles over REST, the column allowlist does not.
+-- Role assignment remains SQL-editor-only, which is what the current
+-- application architecture assumes: orchid_mobile and orchid_web only edit the
+-- six self-service columns, and orchid_admin only reads `role` to gate sign-in.
+-- The same session also loses the ability to create its own profile row over
+-- REST ("users insert own profile" no longer authorizes anything without an
+-- INSERT privilege). Signup is unaffected because handle_new_user() creates
+-- that row under its own owner privileges.
+
+REVOKE INSERT, UPDATE ON public.profiles FROM PUBLIC, anon, authenticated;
+
+-- Self-service profile editing.
+GRANT UPDATE (
+  username,
+  phone,
+  whatsapp,
+  address,
+  profile_image,
+  is_profile_complete
+) ON public.profiles TO authenticated;
+
+-- No INSERT privilege is granted back, at table or column level. An
+-- authenticated session therefore cannot create profile rows at all, which
+-- makes profiles.role unreachable by construction (not merely one column
+-- missing from an allowlist). Profile rows come from
+-- on_auth_user_created -> public.handle_new_user() (SECURITY DEFINER) and from
+-- the SQL editor. The pre-existing RLS policy "users insert own profile" stays
+-- in place and is simply ineffective while the privilege is absent.

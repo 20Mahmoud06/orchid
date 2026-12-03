@@ -1,5 +1,6 @@
 import 'package:ORCHID/features/payment/view/screens/payment_screen.dart';
 import 'package:ORCHID/features/payment/view/widgets/web/web_payment_widgets.dart';
+import 'package:ORCHID/shared/widgets/test_payment_guidance.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -114,6 +115,25 @@ void main() {
     expect(find.byType(WebPaymentHeader), findsNothing);
     expect(find.byType(WebPaymentMethodCard), findsNothing);
     expect(find.text('Order Summary'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('test details follow the selected payment method on desktop', (
+    tester,
+  ) async {
+    await pumpAt(tester, const Size(1440, 900), const PaymentScreen());
+    expect(find.byType(TestPaymentGuidance), findsNothing);
+
+    await tester.tap(find.text('credit \\ debit card'));
+    await tester.pump();
+    expect(find.text('TEST CARD DETAILS'), findsOneWidget);
+    expect(find.text('5123 4500 0000 0008'), findsOneWidget);
+    expect(find.text('TEST WALLET NUMBER'), findsNothing);
+
+    await tester.tap(find.text('wallet'));
+    await tester.pump();
+    expect(find.text('TEST WALLET NUMBER'), findsOneWidget);
+    expect(find.text('TEST CARD DETAILS'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

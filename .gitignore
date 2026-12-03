@@ -6,6 +6,28 @@
 /orchid_web/.dart_tool/
 /orchid_web/build/
 
+# Local environment secrets and private credentials (keep safe templates tracked).
+.env
+.env.*
+!**/.env.example
+!**/.env.template
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.crt
+*.cer
+*.der
+*.p8
+*.mobileprovision
+
+# Machine-local tooling and generated platform outputs.
+.idea/
+**/android/build/
+**/supabase/.temp/
+
 # Local Paymob documentation
 orchid_mobile/supabase/PAYMOB.md
 orchid_mobile/supabase/PAYMOB_CORRECTNESS.md

@@ -7,6 +7,7 @@ import '../../../../core/widgets/custom_text.dart';
 import '../../data/repositories/orders_repository.dart';
 import '../../domain/models/order_model.dart';
 import '../widgets/order_details_panel.dart';
+import '../widgets/payment_not_confirmed_dialog.dart';
 
 class OrderDetailsPage extends StatefulWidget {
   const OrderDetailsPage({super.key, this.orderCode});
@@ -81,6 +82,10 @@ class _OrderDetailsPageState extends State<OrderDetailsPage> {
       await _loadOrder();
     } catch (error) {
       if (!mounted) return;
+      if (isPaymentNotConfirmedError(error)) {
+        await showPaymentNotConfirmedDialog(context);
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Failed to update status: $error'),

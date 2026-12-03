@@ -5,6 +5,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../shared/widgets/catalog_error_view.dart';
 import '../../../../shared/widgets/custom_text.dart';
+import '../../../../shared/widgets/selected_item_highlight.dart';
 import '../../../bouquet/cubit/bouquet_cubit.dart';
 import '../../../bouquet/cubit/bouquet_state.dart';
 import '../../../catalog/cubit/catalog_cubit.dart';
@@ -16,6 +17,9 @@ import 'bouquet_grid_card.dart';
 /// Loading / error / empty / bouquet grid for the choose bouquets screen.
 class BouquetCatalogBody extends StatelessWidget {
   final String searchQuery;
+
+  /// Optional selected id: the grid scrolls to it and briefly highlights it.
+  final String? highlightId;
   final int categoryIndex;
   final List<String> categories;
   final CatalogCubit catalog;
@@ -26,6 +30,7 @@ class BouquetCatalogBody extends StatelessWidget {
   const BouquetCatalogBody({
     super.key,
     required this.searchQuery,
+    this.highlightId,
     required this.categoryIndex,
     required this.categories,
     required this.catalog,
@@ -77,7 +82,10 @@ class BouquetCatalogBody extends StatelessWidget {
               );
             }
 
-            return GridView.builder(
+            return ScrollToItemGrid<BouquetItem>(
+              items: filteredBouquets,
+              idOf: (bouquet) => bouquet.id,
+              highlightId: highlightId,
               // 3. Increased bottom padding to clear the overhanging bottom cards
               padding: EdgeInsets.only(bottom: 100.h),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -87,10 +95,11 @@ class BouquetCatalogBody extends StatelessWidget {
                 // 4. Changed from 0.72 to 0.68 to make cards taller!
                 childAspectRatio: 0.68,
               ),
-              itemCount: filteredBouquets.length,
-              itemBuilder: (context, index) {
-                final BouquetItem bouquet = filteredBouquets[index];
-                return BouquetGridCard(
+              itemBuilder: (context, bouquet, highlighted) =>
+                  SelectedItemHighlight(
+                active: highlighted,
+                borderRadius: 10,
+                child: BouquetGridCard(
                   bouquet: bouquet,
                   isFavorite: FavoritesCubit.instance.isBouquetFavorite(
                     bouquet.id,
@@ -99,8 +108,8 @@ class BouquetCatalogBody extends StatelessWidget {
                   onFavoriteToggle: () => onFavoriteToggle(bouquet.id),
                   onIncrement: () => onIncrement(bouquet.id),
                   onDecrement: () => onDecrement(bouquet.id),
-                );
-              },
+                ),
+              ),
             );
           },
         );

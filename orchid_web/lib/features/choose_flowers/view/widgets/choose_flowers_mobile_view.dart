@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import '../../../../shared/widgets/selected_item_highlight.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/router/app_routes.dart';
@@ -13,6 +14,7 @@ import '../../../../features/favorites/cubit/favorites_state.dart';
 import '../../../../shared/widgets/catalog_error_view.dart';
 import '../../../../shared/widgets/custom_app_bar.dart';
 import '../../../../shared/widgets/flower_category_tabs.dart';
+import '../../models/flower_item.dart';
 import 'flower_grid_card.dart';
 import 'flower_search_bar.dart';
 import 'view_bouquet_bar.dart';
@@ -25,6 +27,7 @@ class ChooseFlowersMobileView extends StatelessWidget {
   final String searchQuery;
   final ValueChanged<String> onSearchChanged;
   final ValueChanged<int> onCategorySelected;
+  final String? highlightId;
 
   const ChooseFlowersMobileView({
     super.key,
@@ -33,6 +36,7 @@ class ChooseFlowersMobileView extends StatelessWidget {
     required this.searchQuery,
     required this.onSearchChanged,
     required this.onCategorySelected,
+    this.highlightId,
   });
 
   @override
@@ -146,7 +150,10 @@ class ChooseFlowersMobileView extends StatelessWidget {
                                         );
                                       }
 
-                                      return GridView.builder(
+                                      return ScrollToItemGrid<FlowerItem>(
+                                        items: filteredFlowers,
+                                        idOf: (flower) => flower.id,
+                                        highlightId: highlightId,
                                         padding: EdgeInsets.only(bottom: 90.h),
                                         gridDelegate:
                                             SliverGridDelegateWithFixedCrossAxisCount(
@@ -155,10 +162,11 @@ class ChooseFlowersMobileView extends StatelessWidget {
                                               mainAxisSpacing: 14.h,
                                               childAspectRatio: 0.72,
                                             ),
-                                        itemCount: filteredFlowers.length,
-                                        itemBuilder: (context, index) {
-                                          final flower = filteredFlowers[index];
-                                          return FlowerGridCard(
+                                        itemBuilder: (context, flower, highlighted) =>
+                                            SelectedItemHighlight.mobile(
+                                          active: highlighted,
+                                          borderRadius: 12,
+                                          child: FlowerGridCard(
                                             flower: flower,
                                             isFavorite: FavoritesCubit.instance
                                                 .isFlowerFavorite(flower.id),
@@ -173,8 +181,8 @@ class ChooseFlowersMobileView extends StatelessWidget {
                                                 .incrementQuantity(flower.id),
                                             onDecrement: () => bouquetController
                                                 .decrementQuantity(flower.id),
-                                          );
-                                        },
+                                          ),
+                                        ),
                                       );
                                     },
                                   );

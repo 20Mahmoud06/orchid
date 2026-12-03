@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../../shared/widgets/selected_item_highlight.dart';
 
 import '../../../../../core/constants/app_colors.dart';
 import '../../../../../core/constants/app_fonts.dart';
@@ -10,6 +11,7 @@ import '../../../../catalog/cubit/catalog_cubit.dart';
 import '../../../../catalog/cubit/catalog_state.dart';
 import '../../../../favorites/cubit/favorites_cubit.dart';
 import '../../../../favorites/cubit/favorites_state.dart';
+import '../../../models/flower_item.dart';
 import 'web_choose_flowers_widgets.dart';
 import '../../../../../shared/widgets/custom_text.dart';
 
@@ -20,6 +22,7 @@ class ChooseFlowersWebView extends StatelessWidget {
   final String searchQuery;
   final ValueChanged<String> onSearchChanged;
   final ValueChanged<int> onCategorySelected;
+  final String? highlightId;
 
   const ChooseFlowersWebView({
     super.key,
@@ -27,6 +30,7 @@ class ChooseFlowersWebView extends StatelessWidget {
     required this.searchQuery,
     required this.onSearchChanged,
     required this.onCategorySelected,
+    this.highlightId,
   });
 
   @override
@@ -194,7 +198,10 @@ class ChooseFlowersWebView extends StatelessWidget {
               );
             }
 
-            return GridView.builder(
+            return ScrollToItemGrid<FlowerItem>(
+              items: filteredFlowers,
+              idOf: (flower) => flower.id,
+              highlightId: highlightId,
               padding: const EdgeInsets.only(bottom: 90),
               gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: 240,
@@ -202,10 +209,11 @@ class ChooseFlowersWebView extends StatelessWidget {
                 mainAxisSpacing: 18,
                 crossAxisSpacing: 18,
               ),
-              itemCount: filteredFlowers.length,
-              itemBuilder: (context, index) {
-                final flower = filteredFlowers[index];
-                return WebFlowerGridCard(
+              itemBuilder: (context, flower, highlighted) =>
+                  SelectedItemHighlight(
+                active: highlighted,
+                borderRadius: 14,
+                child: WebFlowerGridCard(
                   flower: flower,
                   isFavorite: FavoritesCubit.instance.isFlowerFavorite(
                     flower.id,
@@ -217,8 +225,8 @@ class ChooseFlowersWebView extends StatelessWidget {
                       bouquetController.incrementQuantity(flower.id),
                   onDecrement: () =>
                       bouquetController.decrementQuantity(flower.id),
-                );
-              },
+                ),
+              ),
             );
           },
         );

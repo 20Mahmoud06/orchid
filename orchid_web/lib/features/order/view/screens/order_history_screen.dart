@@ -1,10 +1,11 @@
+import 'package:ORCHID/features/payment/data/paymob_payment_repository.dart';
+import 'package:ORCHID/features/payment/models/existing_order_payment_args.dart';
 import 'package:ORCHID/features/payment/view/widgets/payment_pending/payment_pending_args.dart';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/app_keys.dart';
 import '../../../../core/router/app_routes.dart';
 import '../../../../shared/widgets/app_snack_bar.dart';
-import '../../../payment/cubit/paymob_payment_cubit.dart';
-import '../../../payment/view/screens/payment_pending_screen.dart';
 import '../../cubit/orders_cubit.dart';
 import '../../models/customer_order.dart';
 import '../widgets/order_history_dialogs.dart';
@@ -17,8 +18,13 @@ import '../widgets/web/web_order_history_view.dart';
 /// owns the tab state, the order actions and the cancel confirmations.
 class OrderHistoryScreen extends StatefulWidget {
   final VoidCallback? onBackPressed;
+  final PaymobPaymentRepository? paymentRepository;
 
-  const OrderHistoryScreen({super.key, this.onBackPressed});
+  const OrderHistoryScreen({
+    super.key,
+    this.onBackPressed,
+    this.paymentRepository,
+  });
 
   @override
   State<OrderHistoryScreen> createState() => _OrderHistoryScreenState();
@@ -26,10 +32,19 @@ class OrderHistoryScreen extends StatefulWidget {
 
 class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
   int _selectedTabIndex = 0;
+  bool _resumingPayment = false;
+  late final String? _ownerId;
+  bool get _ownerStillActive => _ownerId == null
+      ? widget.paymentRepository != null
+      : Supabase.instance.client.auth.currentUser?.id == _ownerId;
+
+  PaymobPaymentRepository get _paymentRepository =>
+      widget.paymentRepository ?? const PaymobPaymentRepository();
 
   @override
   void initState() {
     super.initState();
+    _ownerId = Supabase.instance.client.auth.currentUser?.id;
     // Always refresh on open so a freshly placed order shows up without a hot
     // reload.
     OrdersCubit.instance.load(force: true);
@@ -66,23 +81,73 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
   }
 
   void _openDetails(CustomerOrder order) {
+    if (!_ownerStillActive) return;
     Navigator.pushNamed(context, AppRoutes.orderDetails, arguments: order);
   }
 
-  /// Reopens the card-payment page for an order that is still payable.
+  /// Reopens payment for an unpaid order.
   ///
-  /// The payment page reconciles the authoritative status before starting
-  /// anything, so a quarantined Paymob outcome is never charged again.
-  void _resumePayment(CustomerOrder order) {
-    PaymobPaymentCubit.instance.reset();
-    Navigator.pushNamed(
-      context,
-      AppRoutes.paymentPending,
-      arguments: PaymentPendingArgs(
-        orderId: order.id,
-        orderCode: order.orderCode,
-      ),
+  /// Checks the authoritative backend attempt state first:
+  /// - If no attempt exists or all previous attempts are terminal and unpaid,
+  ///   opens payment method selection in existing-order mode.
+  /// - If an attempt is active/pending, paid, quarantined, or needs review,
+  ///   routes to `PaymentPendingScreen` to preserve safe resume/recovery.
+  Future<void> _resumePayment(CustomerOrder order) async {
+    if (_resumingPayment || !_ownerStillActive) return;
+    _resumingPayment = true;
+    final messenger = scaffoldMessengerKey.currentState;
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
     );
+
+    try {
+      final snapshot = await _paymentRepository.fetchStatus(order.id);
+      if (!mounted || !_ownerStillActive) return;
+      Navigator.of(context).pop(); // dismiss loading dialog
+
+      final resolvedCode = (snapshot.orderCode?.trim().isNotEmpty == true)
+          ? snapshot.orderCode!.trim()
+          : order.orderCode;
+
+      final canSelectMethod = snapshot.canSwitchPaymentMethod;
+
+      if (canSelectMethod) {
+        Navigator.pushNamed(
+          context,
+          AppRoutes.payment,
+          arguments: ExistingOrderPaymentArgs(
+            orderId: order.id,
+            orderCode: resolvedCode,
+            ownerId: _ownerId,
+            initialMethod: order.paymentMethod,
+            totalAmount: order.total,
+          ),
+        );
+        return;
+      }
+
+      Navigator.pushNamed(
+        context,
+        AppRoutes.paymentPending,
+        arguments: PaymentPendingArgs(
+          orderId: order.id,
+          orderCode: resolvedCode,
+          paymentMethod: order.paymentMethod,
+          autoStart: false,
+          ownerId: _ownerId,
+        ),
+      );
+    } catch (error) {
+      if (mounted && _ownerStillActive) Navigator.of(context).pop();
+      if (!_ownerStillActive) return;
+      if (messenger != null) {
+        showAppSnackBarWith(messenger, error.toString(), isError: true);
+      }
+    } finally {
+      _resumingPayment = false;
+    }
   }
 
   Future<void> _confirmCancelAll() async {

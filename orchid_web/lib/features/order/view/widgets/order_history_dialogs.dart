@@ -25,7 +25,7 @@ Future<bool?> showCancelOrderDialog(
           message: isCompleted
               ? 'Are you sure you want to remove this order from your history?'
               : 'Are you sure you want to cancel this order? It stays in your account marked as canceled.',
-          confirmLabel: isCompleted ? 'REMOVE FROM HISTORY' : 'CANCEL ORDER',
+          confirmLabel: isCompleted ? 'Remove' : 'CANCEL ORDER',
         );
       }
       return OrderCancelMobileDialog(
@@ -34,7 +34,7 @@ Future<bool?> showCancelOrderDialog(
         message: isCompleted
             ? 'Are you sure you want to remove this order from your history?'
             : 'Are you sure you want to cancel this order? It stays in your account marked as canceled.',
-        confirmLabel: isCompleted ? 'REMOVE FROM HISTORY' : 'CANCEL ORDER',
+        confirmLabel: isCompleted ? 'Remove' : 'CANCEL ORDER',
       );
     },
   );

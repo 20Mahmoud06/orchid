@@ -2,7 +2,15 @@ import 'package:equatable/equatable.dart';
 
 import '../models/paymob_payment.dart';
 
-enum PaymobPaymentPhase { idle, creating, awaiting, confirmed, failed, error }
+enum PaymobPaymentPhase {
+  idle,
+  creating,
+  awaiting,
+  confirmed,
+  failed,
+  error,
+  needsReview,
+}
 
 class PaymobPaymentState extends Equatable {
   const PaymobPaymentState({
@@ -24,6 +32,10 @@ class PaymobPaymentState extends Equatable {
   bool get isFailed => phase == PaymobPaymentPhase.failed;
 
   bool get isError => phase == PaymobPaymentPhase.error;
+
+  bool get isNeedsReview => phase == PaymobPaymentPhase.needsReview;
+
+  bool get needsReview => phase == PaymobPaymentPhase.needsReview;
 
   PaymobPaymentState copyWith({
     PaymobPaymentPhase? phase,

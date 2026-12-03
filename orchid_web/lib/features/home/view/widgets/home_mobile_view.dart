@@ -96,6 +96,7 @@ class HomeMobileView extends StatelessWidget {
                                       Navigator.pushNamed(
                                         context,
                                         AppRoutes.chooseBouquets,
+                                        arguments: bouquet.id,
                                       );
                                     },
                                   ),
@@ -150,6 +151,7 @@ class HomeMobileView extends StatelessWidget {
                                       Navigator.pushNamed(
                                         context,
                                         AppRoutes.chooseFlowers,
+                                        arguments: flower.id,
                                       );
                                     },
                                   ),

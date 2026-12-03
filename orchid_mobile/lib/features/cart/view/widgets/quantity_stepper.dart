@@ -10,11 +10,17 @@ class QuantityStepper extends StatelessWidget {
   final VoidCallback onIncrement;
   final VoidCallback onDecrement;
 
+  /// When false the `+` control is drawn disabled and cannot be tapped. A
+  /// custom bouquet is priced as one composition and `create_order` rejects
+  /// any other quantity, so the cart must not offer the increment.
+  final bool canIncrement;
+
   const QuantityStepper({
     super.key,
     required this.quantity,
     required this.onIncrement,
     required this.onDecrement,
+    this.canIncrement = true,
   });
 
   @override
@@ -52,14 +58,16 @@ class QuantityStepper extends StatelessWidget {
           ),
           SizedBox(width: 8.w),
           GestureDetector(
-            onTap: onIncrement,
+            onTap: canIncrement ? onIncrement : null,
             behavior: HitTestBehavior.opaque,
             child: Padding(
               padding: EdgeInsets.all(4.r),
               child: Icon(
                 Icons.add,
                 size: 16.r,
-                color: AppColors.white,
+                color: canIncrement
+                    ? AppColors.white
+                    : AppColors.white.withValues(alpha: 0.4),
               ),
             ),
           ),

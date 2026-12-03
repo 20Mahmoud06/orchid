@@ -8,6 +8,7 @@ import '../../../../core/router/app_routes.dart';
 import '../../../../core/storage/local_storage.dart';
 import '../../../../features/auth/cubit/auth_cubit.dart';
 import '../../../../features/auth/recovery_link_handler.dart';
+import '../../../../features/payment/helpers/payment_result_helper.dart';
 import '../../../../shared/widgets/orchid_brand_widget.dart';
 
 /// Splash Screen matching pixel-perfect Figma design specifications and automatic navigation.
@@ -27,6 +28,7 @@ late final Animation<double> _flowerAnimation;
   /// True once a password recovery deep link has been handled while the splash
   /// was resolving its initial route, so auto-navigation never races it.
   bool _enteredPasswordRecovery = false;
+  bool _enteredPaymentResult = false;
   bool _subscribedToRoute = false;
 
   @override
@@ -35,7 +37,22 @@ late final Animation<double> _flowerAnimation;
     RecoveryLinkHandler.instance.setRecoveryCallback(() {
       if (mounted) _enteredPasswordRecovery = true;
     });
-    _resolveInitialRoute();
+
+    final currentUri = PaymentResultHelper.currentUri;
+    if (PaymentResultHelper.isPaymentResultUrl(currentUri)) {
+      _enteredPaymentResult = true;
+      final orderId = PaymentResultHelper.extractOrderId(currentUri);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Navigator.of(context).pushNamedAndRemoveUntil(
+          AppRoutes.paymentResult,
+          (route) => false,
+          arguments: orderId,
+        );
+      });
+    } else {
+      _resolveInitialRoute();
+    }
 
     _flowerController = AnimationController(
       vsync: this,
@@ -117,7 +134,7 @@ late final Animation<double> _flowerAnimation;
     }
     if (!mounted) return;
 
-    if (_enteredPasswordRecovery) return;
+    if (_enteredPasswordRecovery || _enteredPaymentResult) return;
 
     if (hadInterruptedRecovery) {
       debugPrint(

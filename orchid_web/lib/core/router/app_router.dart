@@ -1,40 +1,59 @@
+import 'package:flutter/material.dart';
+
 import 'package:ORCHID/features/my_bank_cart/view/screens/my_bank_cart_screen.dart';
 import 'package:ORCHID/features/my_wallet/view/screens/my_wallet_screen.dart';
+import 'package:ORCHID/features/payment/models/existing_order_payment_args.dart';
 import 'package:ORCHID/features/payment/view/widgets/payment_pending/payment_pending_args.dart';
-import 'package:flutter/material.dart';
+import '../../features/account/view/screens/about_screen.dart';
+import '../../features/account/view/screens/privacy_policy_screen.dart';
+import '../../features/account/view/screens/terms_conditions_screen.dart';
+import '../../features/add_message/view/screens/add_message_screen.dart';
 import '../../features/auth/view/screens/forgot_password_screen.dart';
 import '../../features/auth/view/screens/login_screen.dart';
 import '../../features/auth/view/screens/sign_up_screen.dart';
 import '../../features/auth/view/screens/web_startup_gate.dart';
+import '../../features/bouquet/view/screens/view_bouquet_screen.dart';
+import '../../features/cart/view/screens/cart_screen.dart';
+import '../../features/choose_bouquets/view/screens/choose_bouquets_screen.dart';
+import '../../features/choose_flowers/view/screens/choose_flowers_screen.dart';
+import '../../features/confirm/view/screens/confirm_screen.dart';
+import '../../features/delivery/view/screens/delivery_details_screen.dart';
+import '../../features/favorites/view/screens/favorites_screen.dart';
+import '../../features/inspiration/models/inspiration_item.dart';
+import '../../features/inspiration/view/screens/inspiration_screen.dart';
+import '../../features/order/models/customer_order.dart';
+import '../../features/order/view/screens/order_details_screen.dart';
+import '../../features/order/view/screens/order_history_screen.dart';
+import '../../features/order/view/screens/order_summary_screen.dart';
 import '../../features/payment/view/screens/payment_pending_screen.dart';
 import '../../features/payment/view/screens/payment_screen.dart';
+import '../../features/payment/view/screens/web_payment_result_screen.dart';
+import '../../features/payment/view/screens/web_payment_return_screen.dart';
 import '../../features/profile/view/screens/complete_profile_screen.dart';
 import '../../features/profile/view/screens/contact_us_screen.dart';
 import '../../features/profile/view/screens/edit_profile_screen.dart';
 import '../../features/profile/view/screens/main_navigation_screen.dart';
-import '../../features/account/view/screens/privacy_policy_screen.dart';
-import '../../features/account/view/screens/terms_conditions_screen.dart';
-import '../../features/account/view/screens/about_screen.dart';
-import '../../features/choose_flowers/view/screens/choose_flowers_screen.dart';
-import '../../features/choose_bouquets/view/screens/choose_bouquets_screen.dart';
-import '../../features/cart/view/screens/cart_screen.dart';
-import '../../features/favorites/view/screens/favorites_screen.dart';
-import '../../features/add_message/view/screens/add_message_screen.dart';
-import '../../features/delivery/view/screens/delivery_details_screen.dart';
-import '../../features/confirm/view/screens/confirm_screen.dart';
-import '../../features/order/view/screens/order_history_screen.dart';
-import '../../features/order/view/screens/order_summary_screen.dart';
-import '../../features/order/view/screens/order_details_screen.dart';
-import '../../features/order/models/customer_order.dart';
-import '../../features/inspiration/view/screens/inspiration_screen.dart';
-import '../../features/bouquet/view/screens/view_bouquet_screen.dart';
-import '../../features/inspiration/models/inspiration_item.dart';
+import '../../shared/widgets/selected_item_highlight.dart';
 import 'app_routes.dart';
 
 /// Centralized route generator for Orchid application navigation.
 abstract class AppRouter {
   static Route<dynamic> generateRoute(RouteSettings settings) {
-    switch (settings.name) {
+    var settingsUri = Uri.tryParse(settings.name ?? '') ??
+        Uri(path: settings.name ?? '');
+    var routePath =
+        settingsUri.path.isNotEmpty ? settingsUri.path : (settings.name ?? '');
+
+    // Support Flutter Web hash-based URLs (e.g. /#/payment-result?...)
+    if (settingsUri.fragment.isNotEmpty && settingsUri.fragment.startsWith('/')) {
+      final fragUri = Uri.tryParse(settingsUri.fragment);
+      if (fragUri != null && fragUri.path.isNotEmpty) {
+        routePath = fragUri.path;
+        settingsUri = fragUri;
+      }
+    }
+
+    switch (routePath) {
       case AppRoutes.splash:
         // Resolve the remembered session and route straight to the right
         // screen (login / home / complete profile).
@@ -117,6 +136,7 @@ abstract class AppRouter {
           settings: settings,
           builder: (context) => ChooseFlowersScreen(
             onBackPressed: () => Navigator.maybePop(context),
+            highlightId: highlightIdFromArguments(settings.arguments),
           ),
         );
 
@@ -133,6 +153,7 @@ abstract class AppRouter {
           settings: settings,
           builder: (context) => ChooseBouquetScreen(
             onBackPressed: () => Navigator.maybePop(context),
+            highlightId: highlightIdFromArguments(settings.arguments),
           ),
         );
 
@@ -219,17 +240,27 @@ abstract class AppRouter {
         );
 
       case AppRoutes.myWallet:
+        final walletArgs = settings.arguments;
         return MaterialPageRoute(
           settings: settings,
-          builder: (context) =>
-              MyWalletScreen(onBackPressed: () => Navigator.maybePop(context)),
+          builder: (context) => MyWalletScreen(
+            onBackPressed: () => Navigator.maybePop(context),
+            existingOrder: walletArgs is ExistingOrderPaymentArgs
+                ? walletArgs
+                : null,
+          ),
         );
 
       case AppRoutes.payment:
+        final paymentMethodArgs = settings.arguments;
         return MaterialPageRoute(
           settings: settings,
-          builder: (context) =>
-              PaymentScreen(onBackPressed: () => Navigator.maybePop(context)),
+          builder: (context) => PaymentScreen(
+            onBackPressed: () => Navigator.maybePop(context),
+            existingOrder: paymentMethodArgs is ExistingOrderPaymentArgs
+                ? paymentMethodArgs
+                : null,
+          ),
         );
 
       case AppRoutes.paymentPending:
@@ -246,10 +277,37 @@ abstract class AppRouter {
               PaymentScreen(onBackPressed: () => Navigator.maybePop(context)),
         );
 
-      case AppRoutes.confirm:
+      case AppRoutes.paymentResult:
+        final orderId = _extractOrderId(settings, settingsUri);
+        final attemptId = _extractAttemptId(settings, settingsUri);
         return MaterialPageRoute(
           settings: settings,
-          builder: (_) => const ConfirmScreen(),
+          builder: (_) => WebPaymentResultScreen(
+            orderId: orderId,
+            attemptId: attemptId,
+          ),
+        );
+
+      case AppRoutes.paymentReturn:
+        return MaterialPageRoute(
+          settings: settings,
+          builder: (_) => const WebPaymentReturnScreen(),
+        );
+
+      case AppRoutes.confirm:
+        String? orderCode;
+        if (settings.arguments is String) {
+          orderCode = settings.arguments as String;
+        } else if (settings.arguments is Map) {
+          final map = settings.arguments as Map;
+          orderCode = (map['orderCode'] ?? map['order_code'])?.toString();
+        }
+        orderCode ??= settingsUri.queryParameters['order_code'] ??
+            settingsUri.queryParameters['orderCode'];
+
+        return MaterialPageRoute(
+          settings: settings,
+          builder: (_) => ConfirmScreen(orderCode: orderCode),
         );
 
       case AppRoutes.privacyPolicy:
@@ -281,6 +339,61 @@ abstract class AppRouter {
           builder: (context) => const MainNavigationScreen(initialIndex: 0),
         );
     }
+  }
+
+  static String? _extractOrderId(RouteSettings settings, Uri uri) {
+    final args = settings.arguments;
+    if (args is String && args.isNotEmpty) return args;
+    if (args is PaymentPendingArgs) return args.orderId;
+    if (args is Map) {
+      final id = args['order_id'] ??
+          args['orderCode'] ??
+          args['order'] ??
+          args['id'];
+      if (id is String && id.isNotEmpty) return id;
+    }
+    final qId = uri.queryParameters['order_id'] ??
+        uri.queryParameters['orderCode'] ??
+        uri.queryParameters['order'] ??
+        uri.queryParameters['id'];
+    if (qId != null && qId.isNotEmpty) return qId;
+
+    if (uri.fragment.isNotEmpty) {
+      final fragUri = Uri.tryParse(uri.fragment);
+      if (fragUri != null) {
+        final fId = fragUri.queryParameters['order_id'] ??
+            fragUri.queryParameters['orderCode'] ??
+            fragUri.queryParameters['order'] ??
+            fragUri.queryParameters['id'];
+        if (fId != null && fId.isNotEmpty) return fId;
+      }
+    }
+    return null;
+  }
+
+  static String? _extractAttemptId(RouteSettings settings, Uri uri) {
+    final args = settings.arguments;
+    if (args is Map) {
+      final id = args['merchant_order_id'] ??
+          args['merchantOrderId'] ??
+          args['orderReference'];
+      if (id is String && id.isNotEmpty) return id;
+    }
+    final qId = uri.queryParameters['merchant_order_id'] ??
+        uri.queryParameters['merchantOrderId'] ??
+        uri.queryParameters['orderReference'];
+    if (qId != null && qId.isNotEmpty) return qId;
+
+    if (uri.fragment.isNotEmpty) {
+      final fragUri = Uri.tryParse(uri.fragment);
+      if (fragUri != null) {
+        final fId = fragUri.queryParameters['merchant_order_id'] ??
+            fragUri.queryParameters['merchantOrderId'] ??
+            fragUri.queryParameters['orderReference'];
+        if (fId != null && fId.isNotEmpty) return fId;
+      }
+    }
+    return null;
   }
 
   static void _navigateToSignUp(BuildContext context) {

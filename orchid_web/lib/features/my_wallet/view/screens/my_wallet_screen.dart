@@ -1,260 +1,307 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:ionicons/ionicons.dart';
-
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/app_keys.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_fonts.dart';
-import '../../../../core/storage/local_storage.dart';
-import '../../../../core/utils/viewport.dart';
+import '../../../../core/router/app_routes.dart';
+import '../../../../core/utils/egyptian_phone_utils.dart';
 import '../../../../features/auth/cubit/auth_cubit.dart';
 import '../../../../features/checkout/checkout_flow.dart';
 import '../../../../features/checkout/cubit/checkout_cubit.dart';
+import '../../../../features/payment/data/paymob_payment_repository.dart';
+import '../../../../features/payment/models/existing_order_payment_args.dart';
+import '../../../../features/payment/view/widgets/payment_pending/payment_pending_args.dart';
 import '../../../../shared/widgets/app_snack_bar.dart';
 import '../../../../shared/widgets/custom_button.dart';
 import '../../../../shared/widgets/custom_text.dart';
+import '../../../../shared/widgets/owned_loading_dialog.dart';
 import '../widgets/my_wallet_mobile_view.dart';
 import '../widgets/wallet_provider.dart';
 import '../widgets/web/my_wallet_web_view.dart';
-import '../widgets/web/web_wallet_widgets.dart';
 
+/// Orchestrator for the Egyptian mobile-wallet checkout screen.
+///
+/// Narrow viewports (< 768 px) show [MyWalletMobileView]; wide viewports show
+/// [MyWalletWebView]. Both are backed by the same phone + provider state
+/// managed here.
+///
+/// This screen collects the customer's mobile wallet phone number, suggests
+/// the provider from the number prefix, allows a manual provider override
+/// (number portability), and shows the actual order total that Paymob will
+/// charge.
 class MyWalletScreen extends StatefulWidget {
   final VoidCallback? onBackPressed;
+  final ExistingOrderPaymentArgs? existingOrder;
+  final PaymobPaymentRepository? paymentRepository;
 
-  const MyWalletScreen({super.key, this.onBackPressed});
+  const MyWalletScreen({
+    super.key,
+    this.onBackPressed,
+    this.existingOrder,
+    this.paymentRepository,
+  });
 
   @override
   State<MyWalletScreen> createState() => _MyWalletScreenState();
 }
 
 class _MyWalletScreenState extends State<MyWalletScreen> {
-  final TextEditingController _ownerNameController = TextEditingController(
-    text: 'Mahmoud Safa',
-  );
-  final TextEditingController _walletIdController = TextEditingController(
-    text: '4821',
-  );
-  final TextEditingController _balanceController = TextEditingController(
-    text: '0',
-  );
+  // Phone controller is passed down so both layouts share the same instance.
+  final TextEditingController phoneController = TextEditingController();
 
-  // The wallet the user picked. Its balance and ID are stored per provider, so
-  // switching wallets shows that wallet's own number and money.
-  WalletProvider? _selectedProvider;
-  String _defaultWalletId = '4821';
-  bool _isSwitchingProvider = false;
+  WalletProvider? selectedProvider;
+  bool manualProviderOverride = false;
+  bool phoneError = false;
+  bool _submitting = false;
+
+  PaymobPaymentRepository get _repository =>
+      widget.paymentRepository ?? const PaymobPaymentRepository();
 
   @override
   void initState() {
     super.initState();
-    _restoreWallet();
-    _balanceController.addListener(_persistProviderData);
-    _walletIdController.addListener(_persistProviderData);
+    _prefillPhone();
+    phoneController.addListener(_onPhoneChanged);
   }
 
   @override
   void dispose() {
-    _balanceController.removeListener(_persistProviderData);
-    _walletIdController.removeListener(_persistProviderData);
-    _ownerNameController.dispose();
-    _walletIdController.dispose();
-    _balanceController.dispose();
+    phoneController.removeListener(_onPhoneChanged);
+    phoneController.dispose();
     super.dispose();
   }
 
-  /// Uses the signed-in user's phone number as the default wallet ID (only its
-  /// last four digits are ever shown). Each provider keeps its own saved ID.
-  /// Also restores the wallet picked last (kept in the browser/app cache) so a
-  /// refresh brings back the same provider together with its balance.
-  Future<void> _restoreWallet() async {
-    final phone = AuthCubit.instance.userProfile?.phone ?? '';
-    final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
-    final savedProvider = await AppPrefs.instance.getString(
-      AppPrefKeys.walletProvider,
-    );
-    if (!mounted) return;
-    setState(() {
-      if (digits.length >= 4) {
-        _defaultWalletId = digits;
-        _walletIdController.text = digits;
-      }
-    });
-    if (savedProvider == null || savedProvider.isEmpty) return;
-    if (!WalletProvider.providers.any((p) => p.name == savedProvider)) return;
-    await _handleProviderChanged(WalletProvider.fromName(savedProvider));
-  }
-
-  /// Persists the current balance and ID for the selected provider.
-  void _persistProviderData() {
-    final provider = _selectedProvider;
-    if (provider == null || _isSwitchingProvider) return;
-    _saveProvider(provider);
-  }
-
-  void _saveProvider(WalletProvider provider) {
-    AppPrefs.instance.saveString(
-      AppPrefKeys.walletBalanceKey(provider.name),
-      _balanceController.text,
-    );
-    AppPrefs.instance.saveString(
-      AppPrefKeys.walletIdKey(provider.name),
-      _walletIdController.text,
-    );
-    AppPrefs.instance.saveString(AppPrefKeys.walletProvider, provider.name);
-  }
-
-  /// Saves the outgoing wallet and loads the newly picked wallet's own balance
-  /// and ID.
-  Future<void> _handleProviderChanged(WalletProvider provider) async {
-    final previous = _selectedProvider;
-    if (previous != null && previous.name != provider.name) {
-      _saveProvider(previous);
+  void _prefillPhone() {
+    final profilePhone = AuthCubit.instance.userProfile?.phone ?? '';
+    final normalized = EgyptianPhoneUtils.normalize(profilePhone);
+    if (normalized != null) {
+      phoneController.text = EgyptianPhoneUtils.formatDisplay(normalized);
+      _suggestProvider(normalized);
     }
+  }
 
-    final savedBalance = await AppPrefs.instance.getString(
-      AppPrefKeys.walletBalanceKey(provider.name),
-    );
-    final savedWalletId = await AppPrefs.instance.getString(
-      AppPrefKeys.walletIdKey(provider.name),
-    );
-    if (!mounted) return;
+  void _onPhoneChanged() {
+    if (!manualProviderOverride) {
+      final suggested = EgyptianPhoneUtils.suggestProvider(
+        phoneController.text,
+      );
+      if (suggested != null) {
+        final provider = WalletProvider.fromName(suggested);
+        if (selectedProvider?.name != provider.name) {
+          setState(() => selectedProvider = provider);
+        }
+      }
+    }
+    if (phoneError) setState(() => phoneError = false);
+  }
 
-    _isSwitchingProvider = true;
+  void _suggestProvider(String normalized) {
+    final suggested = EgyptianPhoneUtils.suggestProvider(normalized);
+    if (suggested != null) {
+      selectedProvider = WalletProvider.fromName(suggested);
+    }
+  }
+
+  void handleProviderChanged(WalletProvider provider) {
     setState(() {
-      _selectedProvider = provider;
-      _balanceController.text = savedBalance == null || savedBalance.isEmpty
-          ? '0'
-          : savedBalance;
-      _walletIdController.text = savedWalletId == null || savedWalletId.isEmpty
-          ? _defaultWalletId
-          : savedWalletId;
+      selectedProvider = provider;
+      manualProviderOverride = true;
     });
-    _isSwitchingProvider = false;
   }
 
-  double get _walletBalance {
-    final raw = _balanceController.text.trim().replaceAll(',', '');
-    return double.tryParse(raw) ?? 0;
-  }
-
-  void _handleConfirm() {
-    final total = CheckoutCubit.instance.totalPrice;
-    final balance = _walletBalance;
+  void handleConfirm() {
+    final raw = phoneController.text;
+    final normalized = EgyptianPhoneUtils.normalize(raw);
     final messenger = ScaffoldMessenger.of(context);
 
-    if (balance <= 0) {
+    if (normalized == null) {
+      setState(() => phoneError = true);
       showAppSnackBarWith(
         messenger,
-        'Your wallet balance is 0. Add money to your wallet to pay with it.',
+        'Please enter a valid Egyptian mobile number (e.g. 010 1234 5678).',
         isError: true,
       );
       return;
     }
 
-    if (balance < total) {
+    if (selectedProvider == null) {
       showAppSnackBarWith(
         messenger,
-        'Insufficient wallet balance. Your balance is EGP '
-        '${balance.toStringAsFixed(2)} but this order totals EGP '
-        '${total.toDouble().toStringAsFixed(2)}.',
+        'Please select your wallet provider.',
         isError: true,
       );
       return;
     }
 
-    _showWalletConfirmationDialog(context);
+    _showConfirmDialog(normalized);
   }
 
-  Future<void> _showWalletConfirmationDialog(BuildContext context) async {
+  Future<void> _continueExistingOrderWallet(
+    ExistingOrderPaymentArgs existing,
+    String walletPhone,
+  ) async {
+    if (_submitting ||
+        (existing.ownerId != null &&
+            Supabase.instance.client.auth.currentUser?.id !=
+                existing.ownerId)) {
+      return;
+    }
+    _submitting = true;
+    final messenger = scaffoldMessengerKey.currentState;
+    final loadingDialog = OwnedLoadingDialog.show(context);
+
+    try {
+      await _repository.changeOrderPaymentMethod(
+        orderId: existing.orderId,
+        paymentMethod: 'wallet',
+      );
+      if (!mounted ||
+          (existing.ownerId != null &&
+              Supabase.instance.client.auth.currentUser?.id !=
+                  existing.ownerId)) {
+        return;
+      }
+      loadingDialog.dismiss();
+      Navigator.of(context).pushReplacementNamed(
+        AppRoutes.paymentPending,
+        arguments: PaymentPendingArgs(
+          orderId: existing.orderId,
+          orderCode: existing.orderCode,
+          walletPhone: walletPhone,
+          paymentMethod: 'wallet',
+          autoStart: true,
+          returnToPaymentSelection: true,
+          ownerId: existing.ownerId,
+        ),
+      );
+    } catch (error) {
+      loadingDialog.dismiss();
+      if (existing.ownerId != null &&
+          Supabase.instance.client.auth.currentUser?.id != existing.ownerId) {
+        return;
+      }
+      if (messenger != null) {
+        showAppSnackBarWith(messenger, error.toString(), isError: true);
+      }
+    } finally {
+      loadingDialog.dismiss();
+      _submitting = false;
+    }
+  }
+
+  Future<void> _showConfirmDialog(String walletPhone) async {
+    final existing = widget.existingOrder;
+    final total = existing?.totalAmount ?? CheckoutCubit.instance.totalPrice;
+    final provider = selectedProvider!;
     return showDialog<void>(
       context: context,
-      builder: (ctx) {
-        // The web build pins `MediaQuery.size` to the phone design size, so the
-        // desktop decision has to read the real viewport. Mobile is unchanged.
-        if (isWideViewport(ctx)) {
-          return WebWalletConfirmationDialog(
-            onCancel: () => Navigator.of(ctx).pop(),
-            onConfirm: () {
-              Navigator.of(ctx).pop();
-              submitCheckoutAndConfirm(context, paymentMethod: 'wallet');
-            },
-          );
-        }
-        return Dialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20.r),
-          ),
-          backgroundColor: AppColors.background,
+      builder: (ctx) => Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        backgroundColor: AppColors.background,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 28.h),
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 64.r,
-                  height: 64.r,
+                  width: 48,
+                  height: 48,
                   decoration: BoxDecoration(
-                    color: AppColors.textFieldPink,
+                    color: provider.lightColor,
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
-                    Ionicons.wallet_outline,
-                    size: 32.r,
-                    color: AppColors.black,
+                    provider.icon ?? Icons.account_balance_wallet_rounded,
+                    size: 24,
+                    color: provider.brandColor,
                   ),
                 ),
-                SizedBox(height: 16.h),
+                const SizedBox(height: 12),
                 CustomText(
-                  text: 'Confirm Wallet Payment',
+                  text: 'Confirm ${provider.name} Payment',
                   fontFamily: AppFonts.goudyOldStyle,
-                  fontSize: 20.sp,
+                  fontSize: 18,
                   fontWeight: FontWeight.w700,
                   textColor: AppColors.black,
-                ),
-                SizedBox(height: 12.h),
-                CustomText(
-                  text:
-                      'The amount will be deducted from your wallet balance upon delivery. Do you want to confirm this order?',
-                  fontFamily: AppFonts.goudyOldStyle,
-                  fontSize: 14.sp,
-                  textColor: AppColors.textPrimary,
                   textAlign: TextAlign.center,
                 ),
-                SizedBox(height: 24.h),
+                const SizedBox(height: 6),
+                CustomText(
+                  text: 'EGP ${total.toStringAsFixed(2)}',
+                  fontFamily: AppFonts.goudyOldStyle,
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  textColor: AppColors.primary,
+                ),
+                const SizedBox(height: 4),
+                CustomText(
+                  text: 'from ${EgyptianPhoneUtils.formatDisplay(walletPhone)}',
+                  fontSize: 13,
+                  textColor: AppColors.textSecondary,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF8E1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const CustomText(
+                    text:
+                        'You will receive an authorization prompt or OTP to complete your wallet payment.',
+                    fontSize: 11,
+                    textColor: Color(0xFF7B5800),
+                    textAlign: TextAlign.center,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 18),
                 Row(
                   children: [
                     Expanded(
                       child: CustomButton(
                         label: 'CANCEL',
                         fontFamily: AppFonts.goudyOldStyle,
-                        fontSize: 16.sp,
+                        fontSize: 14,
                         fontWeight: FontWeight.bold,
                         textColor: AppColors.black,
                         backgroundColor: AppColors.white,
-                        height: 48.h,
-                        borderRadius: BorderRadius.circular(12.r),
+                        height: 44,
+                        borderRadius: BorderRadius.circular(10),
                         boxShadow: const [],
                         onPressed: () => Navigator.of(ctx).pop(),
                       ),
                     ),
-                    SizedBox(width: 12.w),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: CustomButton(
                         label: 'CONFIRM',
                         fontFamily: AppFonts.goudyOldStyle,
-                        fontSize: 16.sp,
+                        fontSize: 14,
                         fontWeight: FontWeight.bold,
                         textColor: AppColors.black,
                         backgroundColor: AppColors.textFieldPink,
-                        height: 48.h,
-                        borderRadius: BorderRadius.circular(12.r),
+                        height: 44,
+                        borderRadius: BorderRadius.circular(10),
                         boxShadow: const [],
                         onPressed: () {
                           Navigator.of(ctx).pop();
-                          submitCheckoutAndConfirm(
-                            context,
-                            paymentMethod: 'wallet',
-                          );
+                          if (existing != null) {
+                            _continueExistingOrderWallet(existing, walletPhone);
+                          } else {
+                            submitCheckoutAndConfirm(
+                              context,
+                              paymentMethod: 'wallet',
+                              walletPhone: walletPhone,
+                            );
+                          }
                         },
                       ),
                     ),
@@ -263,8 +310,8 @@ class _MyWalletScreenState extends State<MyWalletScreen> {
               ],
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -272,27 +319,25 @@ class _MyWalletScreenState extends State<MyWalletScreen> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        // Desktop-first web presentation (>= 768px). Narrow viewports keep the
-        // untouched Orchid mobile layout.
         if (constraints.maxWidth >= 768) {
           return MyWalletWebView(
             onBackPressed: widget.onBackPressed,
-            selectedProvider: _selectedProvider,
-            ownerNameController: _ownerNameController,
-            walletIdController: _walletIdController,
-            balanceController: _balanceController,
-            onProviderChanged: _handleProviderChanged,
-            onConfirm: _handleConfirm,
+            phoneController: phoneController,
+            selectedProvider: selectedProvider,
+            onProviderChanged: handleProviderChanged,
+            phoneError: phoneError,
+            onConfirm: handleConfirm,
+            totalAmountOverride: widget.existingOrder?.totalAmount,
           );
         }
         return MyWalletMobileView(
           onBackPressed: widget.onBackPressed,
-          selectedProvider: _selectedProvider,
-          ownerNameController: _ownerNameController,
-          walletIdController: _walletIdController,
-          balanceController: _balanceController,
-          onProviderChanged: _handleProviderChanged,
-          onConfirm: _handleConfirm,
+          phoneController: phoneController,
+          selectedProvider: selectedProvider,
+          onProviderChanged: handleProviderChanged,
+          phoneError: phoneError,
+          onConfirm: handleConfirm,
+          totalAmountOverride: widget.existingOrder?.totalAmount,
         );
       },
     );

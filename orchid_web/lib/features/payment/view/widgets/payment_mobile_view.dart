@@ -8,6 +8,7 @@ import '../../../../core/constants/app_fonts.dart';
 import '../../../../shared/widgets/custom_app_bar.dart';
 import '../../../../shared/widgets/custom_button.dart';
 import '../../../../shared/widgets/message_option_card.dart';
+import '../../../../shared/widgets/test_payment_guidance.dart';
 import '../../models/payment_method.dart';
 
 /// Mobile layout of the payment screen (unchanged presentation).
@@ -86,14 +87,22 @@ class PaymentMobileView extends StatelessWidget {
                         isEnabledStyle: true,
                         onTap: () => onMethodSelected(PaymentMethod.card),
                       ),
+                      if (selected == PaymentMethod.card) ...[
+                        SizedBox(height: 12.h),
+                        TestPaymentGuidance(kind: TestPaymentKind.card),
+                      ],
                       SizedBox(height: 18.h),
                       MessageOptionCard(
-                        icon: Ionicons.wallet_outline,
+                        icon: Icons.account_balance_wallet_outlined,
                         label: 'wallet',
                         isSelected: selected == PaymentMethod.wallet,
                         isEnabledStyle: true,
                         onTap: () => onMethodSelected(PaymentMethod.wallet),
                       ),
+                      if (selected == PaymentMethod.wallet) ...[
+                        SizedBox(height: 18.h),
+                        TestPaymentGuidance(kind: TestPaymentKind.wallet),
+                      ],
                     ],
                   ),
                 ),

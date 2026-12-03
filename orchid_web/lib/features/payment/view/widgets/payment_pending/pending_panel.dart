@@ -1,13 +1,8 @@
-import 'dart:async';
 import 'package:ORCHID/core/constants/app_colors.dart';
 import 'package:ORCHID/core/constants/app_fonts.dart';
 import 'package:ORCHID/features/payment/cubit/paymob_payment_state.dart';
-import 'package:ORCHID/features/payment/view/widgets/payment_pending/payment_pending_actions.dart';
-import 'package:ORCHID/features/payment/view/widgets/payment_pending/payment_pending_args.dart';
-import 'package:ORCHID/features/payment/view/widgets/payment_pending/pending_panel.dart';
 import 'package:ORCHID/shared/widgets/custom_text.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 
@@ -19,6 +14,7 @@ class PendingPanel extends StatelessWidget {
     required this.starting,
     required this.timedOut,
     required this.wide,
+    this.walletReadyToLaunch = false,
   });
 
   final PaymobPaymentState state;
@@ -27,14 +23,23 @@ class PendingPanel extends StatelessWidget {
   final bool timedOut;
   final bool wide;
 
+  /// A hosted wallet session is ready but has not been opened yet.
+  final bool walletReadyToLaunch;
+
   @override
   Widget build(BuildContext context) {
-    final reviewing = state.snapshot?.needsReview == true;
+    final reviewing = state.snapshot?.needsReview == true ||
+        state.phase == PaymobPaymentPhase.needsReview;
     final quarantined = state.snapshot?.isQuarantined == true;
-    final failed = !quarantined && (state.isFailed || state.isError);
+    final failed = !quarantined && !reviewing && (state.isFailed || state.isError);
     final confirmed = state.isConfirmed;
-    final showSpinner =
-        starting || (!failed && !confirmed && !reviewing && !quarantined);
+    final walletReady = walletReadyToLaunch &&
+        !failed &&
+        !confirmed &&
+        !reviewing &&
+        !quarantined;
+    final showSpinner = !walletReady &&
+        (starting || (!failed && !confirmed && !reviewing && !quarantined));
 
     final icon = confirmed
         ? Ionicons.checkmark_circle_outline
@@ -42,7 +47,9 @@ class PendingPanel extends StatelessWidget {
         ? Ionicons.alert_circle_outline
         : Ionicons.close_circle_outline;
 
-    final title = confirmed
+    final title = walletReady
+        ? 'Wallet payment ready'
+        : confirmed
         ? 'Payment confirmed'
         : reviewing
         ? 'Payment needs review'
@@ -54,25 +61,29 @@ class PendingPanel extends StatelessWidget {
         ? 'Starting secure payment'
         : 'Confirming your payment';
 
-    final description = reviewing
-        ? 'Paymob reported a payment that needs a manual review. '
+    final description = walletReady
+        ? 'Your wallet payment is ready. Open the secure wallet page to '
+              'approve it, then come back here: this page updates '
+              'automatically once the payment is confirmed.'
+        : reviewing
+        ? 'The payment provider reported a payment that needs a manual review. '
               'Please contact Orchid support with your order code.'
         : quarantined
-        ? 'Paymob has not confirmed whether this payment started. To avoid '
+        ? 'The payment status could not be confirmed immediately. To avoid '
               'charging you twice, this order is paused until the status is '
               'verified. Check again in a few minutes: a completed payment '
               'will update automatically. If you were charged, contact Orchid '
               'support with your order code.'
         : failed
         ? (state.message ??
-              'The card payment was not completed. You can try again.')
+              'The payment was not completed. You can try again.')
         : timedOut
         ? 'This is taking longer than usual. Keep this page open, or check '
-              'again later. Your order will update automatically when Paymob '
-              'confirms the payment.'
-        : 'Paymob is confirming your card payment. This usually takes only a '
+              'again later. Your order will update automatically when the '
+              'payment is confirmed.'
+        : 'Confirming your payment with the provider. This usually takes only a '
               'few seconds. We only mark the order paid after the backend '
-              'receives Paymob\'s verified webhook.';
+              'receives a verified webhook.';
 
     final amount = state.snapshot?.amountCents ?? state.checkout?.amountCents;
 

@@ -20,6 +20,9 @@ class CatalogCubit extends Cubit<CatalogState> {
 
   static final CatalogCubit instance = CatalogCubit();
 
+  @visibleForTesting
+  static Future<List<Map<String, dynamic>>> Function()? debugFetchProducts;
+
   /// Replaces the catalog with [state] without a network fetch — used by
   /// widget tests to render catalog-backed screens deterministically.
   @visibleForTesting
@@ -77,11 +80,14 @@ class CatalogCubit extends Cubit<CatalogState> {
 
     emit(const CatalogLoading());
     try {
-      final rows = await Supabase.instance.client
-          .from('products')
-          .select('id, name, price, type, image_path, categories(name)')
-          .eq('is_active', true)
-          .order('created_at', ascending: false);
+      final fetch = debugFetchProducts;
+      final rows = fetch != null
+          ? await fetch()
+          : await Supabase.instance.client
+                .from('products')
+                .select('id, name, price, type, image_path, categories(name)')
+                .eq('is_active', true)
+                .order('created_at', ascending: false);
 
       final flowers = <FlowerItem>[];
       final bouquets = <BouquetItem>[];

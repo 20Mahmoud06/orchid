@@ -11,6 +11,7 @@ import {
   buildUnifiedCheckoutUrl,
   computeHmacSha512,
   constantTimeEqual,
+  parsePaymobAmountCents,
   type PaymobTransaction,
   readCallbackBody,
   requireEnv,
@@ -177,12 +178,33 @@ Deno.test("assertHttpsUrl rejects non-https and malformed URLs", () => {
   );
 });
 
-Deno.test("asInt rejects missing and non-numeric amounts", () => {
+Deno.test("asInt retains its existing generic coercion behavior", () => {
   assertEquals(asInt("12500"), 12500);
   assertEquals(asInt(12500.9), 12500);
   assertEquals(asInt(""), null);
   assertEquals(asInt("abc"), null);
   assertEquals(asInt(null), null);
+});
+
+Deno.test("parsePaymobAmountCents accepts unchanged integer amounts", () => {
+  assertEquals(parsePaymobAmountCents(12500), 12500);
+  assertEquals(parsePaymobAmountCents("12500"), 12500);
+  assertEquals(parsePaymobAmountCents(0), 0);
+});
+
+Deno.test("parsePaymobAmountCents rejects invalid or unsafe amounts", () => {
+  assertEquals(parsePaymobAmountCents(12500.9), null);
+  assertEquals(parsePaymobAmountCents("12500.9"), null);
+  assertEquals(parsePaymobAmountCents(Number.NaN), null);
+  assertEquals(parsePaymobAmountCents(Number.POSITIVE_INFINITY), null);
+  assertEquals(parsePaymobAmountCents(-1), null);
+  assertEquals(parsePaymobAmountCents("-1"), null);
+  assertEquals(parsePaymobAmountCents(Number.MAX_SAFE_INTEGER + 1), null);
+  assertEquals(parsePaymobAmountCents("9007199254740992"), null);
+  assertEquals(parsePaymobAmountCents(undefined), null);
+  assertEquals(parsePaymobAmountCents(null), null);
+  assertEquals(parsePaymobAmountCents(""), null);
+  assertEquals(parsePaymobAmountCents("not-an-amount"), null);
 });
 
 Deno.test("readCallbackBody rejects unsupported content types", async () => {

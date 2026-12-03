@@ -40,6 +40,8 @@ final class CatalogLoaded extends CatalogState {
     required this.popularBouquets,
     required this.flowerCategories,
     required this.bouquetCategories,
+    this.isRefreshing = false,
+    this.refreshError,
   });
 
   final List<FlowerItem> flowers;
@@ -48,14 +50,33 @@ final class CatalogLoaded extends CatalogState {
   final List<BouquetItem> popularBouquets;
   final List<String> flowerCategories;
   final List<String> bouquetCategories;
+  final bool isRefreshing;
+  final Object? refreshError;
+
+  CatalogLoaded copyWith({
+    bool? isRefreshing,
+    Object? refreshError,
+    bool clearRefreshError = false,
+  }) => CatalogLoaded(
+    flowers: flowers,
+    bouquets: bouquets,
+    popularFlowers: popularFlowers,
+    popularBouquets: popularBouquets,
+    flowerCategories: flowerCategories,
+    bouquetCategories: bouquetCategories,
+    isRefreshing: isRefreshing ?? this.isRefreshing,
+    refreshError: clearRefreshError ? null : refreshError ?? this.refreshError,
+  );
 
   @override
   List<Object?> get props => <Object?>[
-        flowers,
-        bouquets,
-        popularFlowers,
-        popularBouquets,
-        flowerCategories,
-        bouquetCategories,
-      ];
+    flowers,
+    bouquets,
+    popularFlowers,
+    popularBouquets,
+    flowerCategories,
+    bouquetCategories,
+    isRefreshing,
+    refreshError,
+  ];
 }

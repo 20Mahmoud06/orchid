@@ -16,8 +16,9 @@ import '../widgets/web/choose_bouquets_web_view.dart';
 /// owns the search/category state and the selection actions.
 class ChooseBouquetScreen extends StatefulWidget {
   final VoidCallback? onBackPressed;
+  final String? highlightId;
 
-  const ChooseBouquetScreen({super.key, this.onBackPressed});
+  const ChooseBouquetScreen({super.key, this.onBackPressed, this.highlightId});
 
   @override
   State<ChooseBouquetScreen> createState() => _ChooseBouquetScreenState();
@@ -104,6 +105,7 @@ class _ChooseBouquetScreenState extends State<ChooseBouquetScreen> {
             onFavoriteToggle: _toggleFavorite,
             onIncrement: _bouquetController.incrementQuantity,
             onDecrement: _bouquetController.decrementQuantity,
+            highlightId: widget.highlightId,
           );
         }
         return ChooseBouquetsMobileView(
@@ -116,6 +118,7 @@ class _ChooseBouquetScreenState extends State<ChooseBouquetScreen> {
           onFavoriteToggle: _toggleFavorite,
           onIncrement: _bouquetController.incrementQuantity,
           onDecrement: _bouquetController.decrementQuantity,
+          highlightId: widget.highlightId,
         );
       },
     );

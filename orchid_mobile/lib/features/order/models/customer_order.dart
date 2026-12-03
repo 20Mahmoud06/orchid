@@ -86,15 +86,22 @@ class CustomerOrder {
 
   String get displayCode => '#$orderCode';
 
-  /// A card order that is still active but has no confirmed payment can safely
-  /// go back through the backend. The backend reuses an open Paymob session or
-  /// refuses with a clear message when an outcome is quarantined.
-  bool get canResumePayment =>
-      status == 'PENDING' &&
-      paymentMethod == 'card' &&
-      (paymentStatus == 'unpaid' ||
+  /// An active card or wallet order can ask the backend to resume payment.
+  /// Failed card or wallet orders can also retry while the order is still
+  /// PENDING.
+  ///
+  /// This is only a hint for showing the action: the payment screen rechecks
+  /// the latest server-side attempt before opening checkout, so a failed
+  /// payment is never treated as proof that another charge is safe.
+  bool get canResumePayment {
+    if (status != 'PENDING') return false;
+    if (paymentMethod == 'card' || paymentMethod == 'wallet') {
+      return paymentStatus == 'unpaid' ||
           paymentStatus == 'pending' ||
-          paymentStatus == 'failed');
+          paymentStatus == 'failed';
+    }
+    return false;
+  }
 
   String get title {
     if (items.isEmpty) return 'order';

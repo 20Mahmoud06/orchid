@@ -33,10 +33,10 @@ class WalletProvider {
       icon: Icons.phone_iphone,
     ),
     WalletProvider(
-      name: 'Etisalat Cash',
+      name: 'e& money',
       type: 'Digital Wallet',
-      brandColor: AppColors.walletEtisalatCash,
-      lightColor: AppColors.walletEtisalatCashLight,
+      brandColor: AppColors.walletEMoney,
+      lightColor: AppColors.walletEMoneyLight,
       icon: Icons.phone_locked,
     ),
     WalletProvider(

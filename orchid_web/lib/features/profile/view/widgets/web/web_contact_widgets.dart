@@ -122,47 +122,47 @@ class WebContactTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      child: Row(
+        children: [
+          SizedBox(width: 28, height: 28, child: Center(child: icon)),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CustomText(
+                  text: title,
+                  fontFamily: AppFonts.goudyOldStyle,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  textColor: AppColors.darkGreen,
+                ),
+                const SizedBox(height: 2),
+                CustomText(
+                  text: subtitle,
+                  fontFamily: AppFonts.goudyOldStyle,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w400,
+                  textColor: AppColors.textSecondary,
+                ),
+              ],
+            ),
+          ),
+          if (onTap != null)
+            const Icon(
+              Icons.chevron_right_rounded,
+              size: 24,
+              color: AppColors.black,
+            ),
+        ],
+      ),
+    );
+    if (onTap == null) return content;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-          child: Row(
-            children: [
-              SizedBox(width: 28, height: 28, child: Center(child: icon)),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    CustomText(
-                      text: title,
-                      fontFamily: AppFonts.goudyOldStyle,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      textColor: AppColors.darkGreen,
-                    ),
-                    const SizedBox(height: 2),
-                    CustomText(
-                      text: subtitle,
-                      fontFamily: AppFonts.goudyOldStyle,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w400,
-                      textColor: AppColors.textSecondary,
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(
-                Icons.chevron_right_rounded,
-                size: 24,
-                color: AppColors.black,
-              ),
-            ],
-          ),
-        ),
-      ),
+      child: InkWell(onTap: onTap, child: content),
     );
   }
 }

@@ -116,7 +116,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                         .toggleBouquetFavorite(bouquet.id),
                                     onTap: () {
                                       Navigator.pushNamed(
-                                          context, AppRoutes.chooseBouquets);
+                                        context,
+                                        AppRoutes.chooseBouquets,
+                                        arguments: bouquet.id,
+                                      );
                                     },
                                   ),
                               ],
@@ -191,7 +194,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                         .toggleFlowerFavorite(flower.id),
                                     onTap: () {
                                       Navigator.pushNamed(
-                                          context, AppRoutes.chooseFlowers);
+                                        context,
+                                        AppRoutes.chooseFlowers,
+                                        arguments: flower.id,
+                                      );
                                     },
                                   ),
                               ],

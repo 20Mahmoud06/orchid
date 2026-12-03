@@ -133,6 +133,7 @@ void main() {
     CheckoutCubit.instance.beginCheckout(CheckoutSource.cart);
 
     final item = CheckoutCubit.instance.buildItems().single;
+    expect(item['item_type'], 'custom_bouquet');
     expect(item['name_snapshot'], 'Tulip Bouquet');
     expect(item['image_snapshot'], 'assets/images/tulip.png');
     expect(CheckoutCubit.instance.checkoutItems.single.name, 'Tulip Bouquet');
@@ -149,6 +150,7 @@ void main() {
     CheckoutCubit.instance.beginCheckout(CheckoutSource.bouquet);
 
     final item = CheckoutCubit.instance.buildItems().single;
+    expect(item['item_type'], 'custom_bouquet');
     expect(item['name_snapshot'], 'Tulip Bouquet');
     expect(item['image_snapshot'], 'assets/images/tulip.png');
     expect(CheckoutCubit.instance.checkoutItems.single.name, 'Tulip Bouquet');

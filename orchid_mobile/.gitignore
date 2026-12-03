@@ -49,3 +49,5 @@ app.*.map.json
 .kilo/
 skills-lock.json
 SESSION_SUMMARY.md
+
+.env.kashier

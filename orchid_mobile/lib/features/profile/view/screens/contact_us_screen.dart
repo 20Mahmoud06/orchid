@@ -17,10 +17,7 @@ import '../../../../shared/widgets/slider_direction.dart';
 class ContactUsScreen extends StatefulWidget {
   final VoidCallback? onBackPressed;
 
-  const ContactUsScreen({
-    super.key,
-    this.onBackPressed,
-  });
+  const ContactUsScreen({super.key, this.onBackPressed});
 
   @override
   State<ContactUsScreen> createState() => _ContactUsScreenState();
@@ -60,7 +57,10 @@ class _ContactUsScreenState extends State<ContactUsScreen>
 
   static const SlideDirection _direction = SlideDirection.leftToRight;
 
-  Future<void> _launchUrl(String url, {LaunchMode mode = LaunchMode.externalApplication}) async {
+  Future<void> _launchUrl(
+    String url, {
+    LaunchMode mode = LaunchMode.externalApplication,
+  }) async {
     final uri = Uri.parse(url);
     if (!await launchUrl(uri, mode: mode)) {
       debugPrint('Could not launch $url');
@@ -129,7 +129,8 @@ class _ContactUsScreenState extends State<ContactUsScreen>
                 direction: _direction,
                 distance: _slideDistance,
                 child: CustomText(
-                  text: 'our team is here to make your\nflower shopping easier.',
+                  text:
+                      'our team is here to make your\nflower shopping easier.',
                   fontFamily: AppFonts.goudyOldStyle,
                   fontSize: 20.sp,
                   fontWeight: FontWeight.w400,
@@ -146,16 +147,6 @@ class _ContactUsScreenState extends State<ContactUsScreen>
                 child: ContactSection(
                   tiles: [
                     ContactSectionTile(
-                      icon: Icon(
-                        Ionicons.call,
-                        size: 22.r,
-                        color: AppColors.black,
-                      ),
-                      title: 'Call Us',
-                      subtitle: '+20 110 080 1388',
-                      onTap: () => _launchUrl('tel:+201100801388'),
-                    ),
-                    ContactSectionTile(
                       icon: Image.asset(
                         AppAssets.whatsappBlackIcon,
                         width: 22.r,
@@ -163,9 +154,7 @@ class _ContactUsScreenState extends State<ContactUsScreen>
                         fit: BoxFit.contain,
                       ),
                       title: 'Chat With Us',
-                      subtitle: '+20 110 080 1388',
-                      onTap: () =>
-                          _launchUrl('https://wa.me/201100801388'),
+                      subtitle: '@Orchid',
                     ),
                     ContactSectionTile(
                       icon: Icon(
@@ -186,8 +175,9 @@ class _ContactUsScreenState extends State<ContactUsScreen>
                       ),
                       title: 'Our Location',
                       subtitle: 'Egypt, Ismailia',
-                      onTap: () =>
-                          _launchUrl('https://www.google.com/maps/search/?api=1&query=Ismailia%2C%20Egypt'),
+                      onTap: () => _launchUrl(
+                        'https://www.google.com/maps/search/?api=1&query=Ismailia%2C%20Egypt',
+                      ),
                     ),
                   ],
                 ),
@@ -251,11 +241,6 @@ class _SocialIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Image.asset(
-      asset,
-      width: 52.r,
-      height: 52.r,
-      fit: BoxFit.contain,
-    );
+    return Image.asset(asset, width: 52.r, height: 52.r, fit: BoxFit.contain);
   }
 }

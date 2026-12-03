@@ -65,8 +65,8 @@ abstract class AppColors {
   static const Color walletVodafoneCashLight = Color(0xFFFFD4D4);
   static const Color walletOrangeCash = Color(0xFFFF6600);
   static const Color walletOrangeCashLight = Color(0xFFFFE4C0);
-  static const Color walletEtisalatCash = Color(0xFF7FBA00);
-  static const Color walletEtisalatCashLight = Color(0xFFE8F5D0);
+  static const Color walletEMoney = Color(0xFFE00800);
+  static const Color walletEMoneyLight = Color(0xFFFDE8E7);
   static const Color walletWePay = Color(0xFF6B2FA0);
   static const Color walletWePayLight = Color(0xFFE8D8FF);
 
