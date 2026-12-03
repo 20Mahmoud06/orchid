@@ -389,7 +389,7 @@ void main() {
 
       final route = AppRouter.generateRoute(
         const RouteSettings(
-          name: '/#/payment-result?order_id=b2a657a7-53ba-44e2-a08b-df54c1f5d6f1&success=false&txn_response_code=UNKNOWN',
+          name: 'https://orchid-web-beta.vercel.app/#/payment-result?order_id=b2a657a7-53ba-44e2-a08b-df54c1f5d6f1&success=false&txn_response_code=UNKNOWN',
         ),
       ) as MaterialPageRoute;
 
@@ -478,6 +478,9 @@ void main() {
           ),
         );
 
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 3, milliseconds: 100));
         await tester.pumpAndSettle();
 
         // Verifies the exact order code from snapshot was passed as argument

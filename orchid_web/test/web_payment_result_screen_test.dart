@@ -15,9 +15,11 @@ class FakePaymobPaymentRepository extends PaymobPaymentRepository {
   final PaymentSnapshot? snapshotToReturn;
   final Exception? errorToThrow;
   String? lastQueriedOrderId;
+  int fetchCount = 0;
 
   @override
   Future<PaymentSnapshot> fetchStatus(String orderId) async {
+    fetchCount++;
     lastQueriedOrderId = orderId;
     if (errorToThrow != null) {
       throw errorToThrow!;
@@ -45,6 +47,7 @@ void main() {
     WidgetTester tester, {
     required PaymentSnapshot? snapshot,
     Exception? error,
+    PaymobPaymentRepository? repository,
     String? orderId = 'test-order-uuid',
     String? attemptId,
     bool Function()? ownerIsActive,
@@ -69,7 +72,7 @@ void main() {
               return MaterialPageRoute(
                 settings: settings,
                 builder: (_) =>
-                    const Scaffold(body: Text('Payment Confirmed!')),
+                    const Scaffold(body: Text('CONFIRM DESTINATION')),
               );
             }
             return AppRouter.generateRoute(settings);
@@ -78,10 +81,12 @@ void main() {
         child: WebPaymentResultScreen(
           orderId: orderId,
           attemptId: attemptId,
-          repository: FakePaymobPaymentRepository(
-            snapshotToReturn: snapshot,
-            errorToThrow: error,
-          ),
+          repository:
+              repository ??
+              FakePaymobPaymentRepository(
+                snapshotToReturn: snapshot,
+                errorToThrow: error,
+              ),
           ownerIsActive: ownerIsActive,
         ),
       ),
@@ -89,8 +94,46 @@ void main() {
   }
 
   group('WebPaymentResultScreen 6 States', () {
+    testWidgets('renders notFound state when no order reference is provided', (
+      tester,
+    ) async {
+      await pumpScreen(tester, snapshot: null, orderId: null);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('Order Not Found'), findsOneWidget);
+      expect(
+        find.text(
+          'No order reference was provided. Please check your order history.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('GO TO MY ORDERS'), findsOneWidget);
+    });
+
+    testWidgets(
+      'handles whitespace orderId as notFound without calling repository',
+      (tester) async {
+        final repo = FakePaymobPaymentRepository();
+        await pumpScreen(
+          tester,
+          snapshot: null,
+          orderId: '   ',
+          repository: repo,
+        );
+        await tester.pump();
+        await tester.pump();
+        await tester.pump();
+
+        expect(find.text('Order Not Found'), findsOneWidget);
+        expect(repo.lastQueriedOrderId, isNull);
+      },
+    );
+
     testWidgets('renders confirmed state when order is paid', (tester) async {
       const snapshot = PaymentSnapshot(
+        orderId: 'paid-order-12345',
         orderStatus: 'PENDING',
         orderPaymentStatus: 'paid',
         latestAttemptStatus: 'succeeded',
@@ -100,13 +143,101 @@ void main() {
       );
 
       await pumpScreen(tester, snapshot: snapshot);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump();
 
       expect(find.text('Payment Confirmed!'), findsOneWidget);
       expect(find.text('ORD-12345'), findsOneWidget);
       expect(find.text('250.00 EGP'), findsOneWidget);
       expect(find.text('VIEW ORDER IN HISTORY'), findsOneWidget);
+      expect(find.text('CONFIRM DESTINATION'), findsNothing);
+
+      await tester.pump(const Duration(milliseconds: 2999));
+      expect(find.text('VIEW ORDER IN HISTORY'), findsOneWidget);
+      expect(find.text('CONFIRM DESTINATION'), findsNothing);
+
+      await tester.pump(const Duration(milliseconds: 101));
+      await tester.pumpAndSettle();
+      expect(find.text('CONFIRM DESTINATION'), findsOneWidget);
+      expect(find.text('VIEW ORDER IN HISTORY'), findsNothing);
     });
+
+    testWidgets('pending result never shows success or navigates', (
+      tester,
+    ) async {
+      const snapshot = PaymentSnapshot(
+        orderId: 'pending-order',
+        orderStatus: 'PENDING',
+        orderPaymentStatus: 'pending',
+        latestAttemptStatus: 'pending',
+        orderCode: 'ORD-PENDING',
+      );
+
+      await pumpScreen(tester, snapshot: snapshot);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 4));
+
+      expect(find.text('Verifying Payment...'), findsOneWidget);
+      expect(find.text('Payment Confirmed!'), findsNothing);
+      expect(find.text('CONFIRM DESTINATION'), findsNothing);
+    });
+
+    testWidgets(
+      'paid polling stops and schedules only one delayed confirmation',
+      (tester) async {
+        final repo = FakePaymobPaymentRepository(
+          snapshotToReturn: const PaymentSnapshot(
+            orderId: 'paid-order',
+            orderStatus: 'PENDING',
+            orderPaymentStatus: 'paid',
+            latestAttemptStatus: 'succeeded',
+            orderCode: 'ORD-PAID',
+            amountCents: 4200,
+            currency: 'EGP',
+          ),
+        );
+        await pumpScreen(
+          tester,
+          snapshot: null,
+          repository: repo,
+          orderId: 'paid-order',
+          ownerIsActive: () => true,
+        );
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('Payment Confirmed!'), findsOneWidget);
+        expect(repo.fetchCount, 1);
+
+        await tester.pump(const Duration(seconds: 2));
+        expect(repo.fetchCount, 1);
+        expect(find.text('CONFIRM DESTINATION'), findsNothing);
+        await tester.pump(const Duration(milliseconds: 1100));
+        await tester.pumpAndSettle();
+        expect(find.text('CONFIRM DESTINATION'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'paid snapshot without authoritative order code cannot confirm',
+      (tester) async {
+        const snapshot = PaymentSnapshot(
+          orderId: 'paid-without-code',
+          orderStatus: 'PENDING',
+          orderPaymentStatus: 'paid',
+          latestAttemptStatus: 'succeeded',
+          orderCode: '  ',
+        );
+        await pumpScreen(tester, snapshot: snapshot);
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 4));
+
+        expect(find.text('Payment Confirmed!'), findsNothing);
+        expect(find.text('Payment Under Review'), findsOneWidget);
+        expect(find.text('CONFIRM DESTINATION'), findsNothing);
+      },
+    );
 
     testWidgets('renders failed state when payment attempt failed', (
       tester,
@@ -204,54 +335,12 @@ void main() {
       expect(find.text('RETRY NOW'), findsOneWidget);
     });
 
-    testWidgets('renders notFound state when no order reference is provided', (
-      tester,
-    ) async {
-      await pumpScreen(tester, snapshot: null, orderId: null);
-      await tester.pumpAndSettle();
-
-      expect(find.text('Order Not Found'), findsOneWidget);
-      expect(
-        find.text(
-          'No order reference was provided. Please check your order history.',
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('GO TO MY ORDERS'), findsOneWidget);
-    });
-
-    testWidgets(
-      'handles whitespace orderId as notFound without calling repository',
-      (tester) async {
-        final repo = FakePaymobPaymentRepository();
-        tester.view.devicePixelRatio = 1.0;
-        tester.view.physicalSize = const Size(1280, 800);
-        addTearDown(() {
-          tester.view.resetDevicePixelRatio();
-          tester.view.resetPhysicalSize();
-        });
-
-        await tester.pumpWidget(
-          ScreenUtilInit(
-            designSize: const Size(375, 812),
-            minTextAdapt: true,
-            splitScreenMode: true,
-            builder: (context, child) => MaterialApp(home: child),
-            child: WebPaymentResultScreen(orderId: '   ', repository: repo),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.text('Order Not Found'), findsOneWidget);
-        expect(repo.lastQueriedOrderId, isNull);
-      },
-    );
-
     testWidgets(
       'queries repository with provided order reference and correlates state',
       (tester) async {
         final repo = FakePaymobPaymentRepository(
           snapshotToReturn: const PaymentSnapshot(
+            orderId: 'test-order-uuid-123',
             orderStatus: 'PENDING',
             orderPaymentStatus: 'paid',
             latestAttemptStatus: 'succeeded',
@@ -279,7 +368,8 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump();
 
         expect(repo.lastQueriedOrderId, 'test-order-uuid-123');
         expect(find.text('Payment Confirmed!'), findsOneWidget);
@@ -369,9 +459,11 @@ void main() {
           orderId: null,
           attemptId: 'att-only-004',
         );
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump();
 
         expect(find.text('Payment Confirmed!'), findsOneWidget);
+        expect(find.text('ORD-ATT-ONLY'), findsOneWidget);
       },
     );
 
@@ -395,9 +487,11 @@ void main() {
           orderId: 'ord-only-005',
           attemptId: null,
         );
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump();
 
         expect(find.text('Payment Confirmed!'), findsOneWidget);
+        expect(find.text('ORD-ONLY-005'), findsOneWidget);
       },
     );
 
@@ -421,8 +515,10 @@ void main() {
           orderId: 'ord-match-006',
           attemptId: 'att-match-006',
         );
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump();
         expect(find.text('Payment Confirmed!'), findsOneWidget);
+        expect(find.text('CONFIRM DESTINATION'), findsNothing);
       },
     );
 

@@ -27,10 +27,10 @@ enum WebPaymentResultState {
 
 /// Dedicated, responsive Web-only payment return and reconciliation screen.
 ///
-/// Handles redirection from Paymob Unified Checkout. It NEVER trusts query
-/// parameters (e.g. `?success=true`) as proof of payment; instead, it looks up
-/// the authoritative state in Supabase (`orders` + `payment_attempts`) and
-/// polls automatically while the webhook is processing.
+/// Handles provider returns that route here from Paymob Card or Kashier Wallet.
+/// It NEVER trusts query parameters (e.g. `?success=true`) as proof of payment;
+/// instead, it looks up the authoritative state in Supabase (`orders` +
+/// `payment_attempts`) and polls automatically while the webhook is processing.
 class WebPaymentResultScreen extends StatefulWidget {
   const WebPaymentResultScreen({
     super.key,
@@ -51,6 +51,8 @@ class WebPaymentResultScreen extends StatefulWidget {
 
 class _WebPaymentResultScreenState extends State<WebPaymentResultScreen>
     with WidgetsBindingObserver {
+  static const Duration _minimumConfirmedDisplayDuration = Duration(seconds: 3);
+
   late final PaymobPaymentRepository _repository;
   String? _resolvedOrderId;
   String? _resolvedAttemptId;
@@ -63,15 +65,22 @@ class _WebPaymentResultScreenState extends State<WebPaymentResultScreen>
   String? _errorMessage;
 
   Timer? _pollTimer;
+  Timer? _confirmationTimer;
   DateTime? _pollDeadline;
   bool _isChecking = false;
   bool _navigatedToConfirmation = false;
+  bool _confirmationDelayStarted = false;
 
   void _openConfirmation(PaymentSnapshot snapshot) {
-    if (!mounted || _navigatedToConfirmation || !_ownerStillActive) return;
+    if (!mounted ||
+        _navigatedToConfirmation ||
+        _confirmationDelayStarted ||
+        !_ownerStillActive) {
+      return;
+    }
 
     final orderId = snapshot.orderId;
-    final orderCode = snapshot.orderCode;
+    final orderCode = snapshot.orderCode?.trim();
 
     if (orderId == null ||
         orderId.isEmpty ||
@@ -80,26 +89,37 @@ class _WebPaymentResultScreenState extends State<WebPaymentResultScreen>
       return;
     }
 
-    _navigatedToConfirmation = true;
+    _confirmationDelayStarted = true;
     _stopPolling();
 
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _navigatedToConfirmation || !_ownerStillActive) return;
+      _confirmationTimer = Timer(_minimumConfirmedDisplayDuration, () {
+        _confirmationTimer = null;
+        _navigateToConfirmation(snapshot, orderCode);
+      });
+    });
+  }
+
+  void _navigateToConfirmation(PaymentSnapshot snapshot, String orderCode) {
+    if (!mounted || _navigatedToConfirmation || !_ownerStillActive) return;
+
+    _navigatedToConfirmation = true;
+
     CheckoutCubit.instance.restoreConfirmedOrder(
-      orderId: orderId,
+      orderId: snapshot.orderId!,
       orderCode: orderCode,
       ownerId: _ownerId,
     );
 
     unawaited(OrdersCubit.instance.load(force: true));
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_ownerStillActive) return;
-
-      Navigator.of(context).pushNamedAndRemoveUntil(
-        AppRoutes.confirm,
-        (_) => false,
-        arguments: orderCode,
-      );
-    });
+    if (!_ownerStillActive) return;
+    Navigator.of(context).pushNamedAndRemoveUntil(
+      AppRoutes.confirm,
+      (_) => false,
+      arguments: orderCode,
+    );
   }
 
   @override
@@ -114,6 +134,8 @@ class _WebPaymentResultScreenState extends State<WebPaymentResultScreen>
             if (event.session?.user.id == _ownerId) return;
             _ownerChanged = true;
             _stopPolling();
+            _confirmationTimer?.cancel();
+            _confirmationTimer = null;
             if (mounted) setState(() {});
           });
     }
@@ -124,6 +146,7 @@ class _WebPaymentResultScreenState extends State<WebPaymentResultScreen>
   @override
   void dispose() {
     _stopPolling();
+    _confirmationTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_authSubscription?.cancel());
     super.dispose();
@@ -267,6 +290,17 @@ class _WebPaymentResultScreenState extends State<WebPaymentResultScreen>
       }
 
       final nextState = _mapSnapshotToState(snapshot);
+      if (snapshot.isPaid && !_hasAuthoritativeConfirmationDetails(snapshot)) {
+        _stopPolling();
+        setState(() {
+          _snapshot = snapshot;
+          _state = WebPaymentResultState.review;
+          _errorMessage =
+              'Payment was received, but the order details could not be verified. Please check your order history.';
+        });
+        return;
+      }
+
       setState(() {
         _snapshot = snapshot;
         _state = nextState;
@@ -300,6 +334,14 @@ class _WebPaymentResultScreenState extends State<WebPaymentResultScreen>
     } finally {
       _isChecking = false;
     }
+  }
+
+  bool _hasAuthoritativeConfirmationDetails(PaymentSnapshot snapshot) {
+    return snapshot.isPaid &&
+        snapshot.orderId != null &&
+        snapshot.orderId!.trim().isNotEmpty &&
+        snapshot.orderCode != null &&
+        snapshot.orderCode!.trim().isNotEmpty;
   }
 
   WebPaymentResultState _mapSnapshotToState(PaymentSnapshot snapshot) {

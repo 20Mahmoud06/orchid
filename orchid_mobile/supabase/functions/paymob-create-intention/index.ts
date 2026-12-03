@@ -1,5 +1,6 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
+import { buildPaymobReturnUrl } from "../_shared/paymob_return_url.ts";
 import {
   asInt,
   assertHttpsUrl,
@@ -491,17 +492,11 @@ Deno.serve(async (req: Request) => {
   // transaction result regardless of the dashboard callback configuration.
   intentionPayload.notification_url = notificationUrl;
   if (redirectionUrl) {
-    const redirect = new URL(redirectionUrl);
-
-    // Target the dedicated Payment Return page while preserving Flutter Web
-    // hash routing and appending the Orchid order ID.
-    const [, hashQuery = ""] = redirect.hash.split("?");
-    const hashParams = new URLSearchParams(hashQuery);
-
-    hashParams.set("order_id", order.id);
-
-    redirect.hash = `#/payment-return?${hashParams.toString()}`;
-    intentionPayload.redirection_url = redirect.toString();
+    // Route Paymob back through the same authoritative result page as Kashier.
+    intentionPayload.redirection_url = buildPaymobReturnUrl(
+      redirectionUrl,
+      order.id,
+    );
   }
 
   // --------------------------------------------------------------------------
