@@ -1,15 +1,13 @@
 import 'dart:async';
 import 'package:ORCHID/features/payment/widgets/status_card.dart';
+import 'package:ORCHID/features/payment/widgets/payment_pending_actions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/constants/app_fonts.dart';
 import '../../../../core/router/app_routes.dart';
 import '../../../../shared/widgets/custom_app_bar.dart';
-import '../../../../shared/widgets/custom_button.dart';
-import '../../../../shared/widgets/custom_text.dart';
 import '../../../checkout/cubit/checkout_cubit.dart';
 import '../../../order/cubit/orders_cubit.dart';
 import '../../cubit/paymob_payment_cubit.dart';
@@ -428,7 +426,14 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen>
                               timedOut: _timedOut,
                             ),
                             SizedBox(height: 26.h),
-                            ..._buildActions(state),
+                            ...PaymentPendingActions(
+                              state: state,
+                              starting: _starting,
+                              onCheckAgain: _checkNow,
+                              onLeave: _leave,
+                              onTryAgain: _start,
+                              onReopen: _reopen,
+                            ).build(),
                             SizedBox(height: 20.h),
                           ],
                         ),
@@ -442,131 +447,5 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen>
         );
       },
     );
-  }
-
-  List<Widget> _buildActions(PaymobPaymentState state) {
-    if (state.phase == PaymobPaymentPhase.creating || _starting) {
-      return const [];
-    }
-
-    final quarantined = state.snapshot?.isQuarantined == true;
-    final reviewing =
-        state.snapshot?.needsReview == true ||
-        state.phase == PaymobPaymentPhase.needsReview;
-    final terminal = state.snapshot?.isTerminalUnpaid == true;
-    if (quarantined || reviewing) {
-      return [
-        CustomButton(
-          label: 'CHECK AGAIN',
-          fontFamily: AppFonts.goudyOldStyle,
-          fontSize: 18.sp,
-          fontWeight: FontWeight.bold,
-          textColor: AppColors.black,
-          backgroundColor: AppColors.textFieldPink,
-          height: 52.h,
-          borderRadius: BorderRadius.circular(16.r),
-          boxShadow: const [],
-          onPressed: _checkNow,
-        ),
-        SizedBox(height: 12.h),
-        CustomButton(
-          label: 'BACK TO HOME',
-          fontFamily: AppFonts.goudyOldStyle,
-          fontSize: 16.sp,
-          fontWeight: FontWeight.bold,
-          textColor: AppColors.black,
-          backgroundColor: AppColors.white,
-          height: 48.h,
-          borderRadius: BorderRadius.circular(14.r),
-          boxShadow: const [],
-          onPressed: _leave,
-        ),
-      ];
-    }
-    if (terminal) {
-      return [
-        CustomButton(
-          label: 'BACK TO HOME',
-          fontFamily: AppFonts.goudyOldStyle,
-          fontSize: 16.sp,
-          fontWeight: FontWeight.bold,
-          textColor: AppColors.black,
-          backgroundColor: AppColors.white,
-          height: 48.h,
-          borderRadius: BorderRadius.circular(14.r),
-          boxShadow: const [],
-          onPressed: _leave,
-        ),
-      ];
-    }
-
-    if (state.phase == PaymobPaymentPhase.error ||
-        state.phase == PaymobPaymentPhase.failed) {
-      return [
-        CustomButton(
-          label: 'TRY AGAIN',
-          fontFamily: AppFonts.goudyOldStyle,
-          fontSize: 18.sp,
-          fontWeight: FontWeight.bold,
-          textColor: AppColors.black,
-          backgroundColor: AppColors.textFieldPink,
-          height: 52.h,
-          borderRadius: BorderRadius.circular(16.r),
-          boxShadow: const [],
-          onPressed: _start,
-        ),
-        SizedBox(height: 12.h),
-        CustomButton(
-          label: 'BACK TO HOME',
-          fontFamily: AppFonts.goudyOldStyle,
-          fontSize: 16.sp,
-          fontWeight: FontWeight.bold,
-          textColor: AppColors.black,
-          backgroundColor: AppColors.white,
-          height: 48.h,
-          borderRadius: BorderRadius.circular(14.r),
-          boxShadow: const [],
-          onPressed: _leave,
-        ),
-      ];
-    }
-
-    return [
-      CustomButton(
-        label: 'CHECK AGAIN',
-        fontFamily: AppFonts.goudyOldStyle,
-        fontSize: 18.sp,
-        fontWeight: FontWeight.bold,
-        textColor: AppColors.black,
-        backgroundColor: AppColors.textFieldPink,
-        height: 52.h,
-        borderRadius: BorderRadius.circular(16.r),
-        boxShadow: const [],
-        onPressed: _checkNow,
-      ),
-      SizedBox(height: 12.h),
-      CustomButton(
-        label: 'REOPEN PAYMENT PAGE',
-        fontFamily: AppFonts.goudyOldStyle,
-        fontSize: 16.sp,
-        fontWeight: FontWeight.bold,
-        textColor: AppColors.black,
-        backgroundColor: AppColors.white,
-        height: 48.h,
-        borderRadius: BorderRadius.circular(14.r),
-        boxShadow: const [],
-        onPressed: _reopen,
-      ),
-      SizedBox(height: 12.h),
-      TextButton(
-        onPressed: _leave,
-        child: CustomText(
-          text: 'Back to home',
-          fontFamily: AppFonts.goudyOldStyle,
-          fontSize: 16.sp,
-          textColor: AppColors.textPrimary,
-        ),
-      ),
-    ];
   }
 }

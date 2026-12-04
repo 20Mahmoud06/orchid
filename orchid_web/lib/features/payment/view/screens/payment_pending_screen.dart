@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:ORCHID/features/payment/view/widgets/payment_pending/payment_pending_actions.dart';
 import 'package:ORCHID/features/payment/view/widgets/payment_pending/payment_pending_args.dart';
 import 'package:ORCHID/features/payment/view/widgets/payment_pending/pending_panel.dart';
+import 'package:ORCHID/features/payment/view/widgets/payment_pending/missing_order_code_recovery.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -11,7 +12,6 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_fonts.dart';
 import '../../../../core/router/app_routes.dart';
 import '../../../../shared/widgets/custom_app_bar.dart';
-import '../../../../shared/widgets/custom_button.dart';
 import '../../../../shared/widgets/custom_text.dart';
 import '../../../checkout/cubit/checkout_cubit.dart';
 import '../../../order/cubit/orders_cubit.dart';
@@ -565,7 +565,14 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen>
 
   Widget _buildContent(PaymobPaymentState state, {required bool wide}) {
     if (_missingConfirmedOrderCode) {
-      return _buildMissingOrderCodeRecovery(state, wide: wide);
+      return MissingOrderCodeRecovery(
+        state: state,
+        wide: wide,
+        checking: _checking,
+        onRetryFetchDetails: _retryFetchDetails,
+        onOrderHistory: _goToOrderHistory,
+        onHome: _leave,
+      );
     }
     return Column(
       children: [
@@ -588,143 +595,6 @@ class _PaymentPendingScreenState extends State<PaymentPendingScreen>
           onReopen: _reopen,
           onLeave: _leave,
         ),
-      ],
-    );
-  }
-
-  Widget _buildMissingOrderCodeRecovery(
-    PaymobPaymentState state, {
-    required bool wide,
-  }) {
-    final amount = state.snapshot?.amountCents ?? state.checkout?.amountCents;
-
-    final actionButtons = <Widget>[
-      CustomButton(
-        label: _checking ? 'CHECKING...' : 'RETRY DETAILS',
-        isLoading: _checking,
-        fontFamily: AppFonts.goudyOldStyle,
-        fontSize: wide ? 16 : 18.sp,
-        fontWeight: FontWeight.bold,
-        textColor: AppColors.black,
-        backgroundColor: AppColors.textFieldPink,
-        height: wide ? 50 : 52.h,
-        borderRadius: BorderRadius.circular(wide ? 14 : 16.r),
-        boxShadow: const [],
-        onPressed: _checking ? null : _retryFetchDetails,
-      ),
-      CustomButton(
-        label: 'VIEW MY ORDERS',
-        fontFamily: AppFonts.goudyOldStyle,
-        fontSize: wide ? 15 : 16.sp,
-        fontWeight: FontWeight.bold,
-        textColor: AppColors.black,
-        backgroundColor: AppColors.white,
-        height: wide ? 50 : 48.h,
-        borderRadius: BorderRadius.circular(wide ? 14 : 14.r),
-        boxShadow: const [],
-        onPressed: _goToOrderHistory,
-      ),
-      CustomButton(
-        label: 'BACK TO HOME',
-        fontFamily: AppFonts.goudyOldStyle,
-        fontSize: wide ? 15 : 16.sp,
-        fontWeight: FontWeight.bold,
-        textColor: AppColors.black,
-        backgroundColor: AppColors.white,
-        height: wide ? 50 : 48.h,
-        borderRadius: BorderRadius.circular(wide ? 14 : 14.r),
-        boxShadow: const [],
-        onPressed: _leave,
-      ),
-    ];
-
-    return Column(
-      children: [
-        Container(
-          width: double.infinity,
-          padding: EdgeInsets.symmetric(
-            horizontal: wide ? 40 : 22.w,
-            vertical: wide ? 40 : 28.h,
-          ),
-          decoration: BoxDecoration(
-            color: AppColors.white,
-            borderRadius: BorderRadius.circular(wide ? 20 : 20.r),
-            border: Border.all(color: AppColors.incrementButton, width: 1),
-          ),
-          child: Column(
-            children: [
-              Container(
-                width: wide ? 64 : 64.r,
-                height: wide ? 64 : 64.r,
-                decoration: const BoxDecoration(
-                  color: AppColors.textFieldPink,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Ionicons.checkmark_circle_outline,
-                  size: wide ? 32 : 32.r,
-                  color: AppColors.black,
-                ),
-              ),
-              SizedBox(height: wide ? 18 : 18.h),
-              CustomText(
-                text: 'Payment Confirmed',
-                fontFamily: AppFonts.goudyOldStyle,
-                fontSize: wide ? 24 : 22.sp,
-                fontWeight: FontWeight.w700,
-                textColor: AppColors.black,
-                textAlign: TextAlign.center,
-              ),
-              if (amount != null && amount > 0) ...[
-                SizedBox(height: wide ? 6 : 6.h),
-                CustomText(
-                  text: 'EGP ${(amount / 100).toStringAsFixed(2)}',
-                  fontFamily: AppFonts.inriaSerif,
-                  fontSize: wide ? 14 : 14.sp,
-                  textColor: AppColors.textPrimary,
-                  textAlign: TextAlign.center,
-                ),
-              ],
-              SizedBox(height: wide ? 14 : 14.h),
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: wide ? 600 : double.infinity,
-                ),
-                child: CustomText(
-                  text:
-                      'Your payment was confirmed successfully, but the order '
-                      'confirmation details could not be loaded yet. You can retry '
-                      'fetching the order details, or view your orders in Order History.',
-                  fontFamily: AppFonts.inriaSerif,
-                  fontSize: wide ? 15 : 14.sp,
-                  height: 1.5,
-                  textColor: AppColors.textPrimary,
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
-          ),
-        ),
-        SizedBox(height: wide ? 26 : 26.h),
-        if (wide)
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 14,
-            runSpacing: 12,
-            children: [
-              for (final button in actionButtons)
-                SizedBox(width: 220, child: button),
-            ],
-          )
-        else
-          Column(
-            children: [
-              for (var index = 0; index < actionButtons.length; index++) ...[
-                if (index > 0) const SizedBox(height: 12),
-                actionButtons[index],
-              ],
-            ],
-          ),
       ],
     );
   }

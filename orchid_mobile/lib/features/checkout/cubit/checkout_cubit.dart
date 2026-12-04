@@ -18,11 +18,15 @@ import '../data/checkout_rpc_client.dart';
 import '../data/custom_bouquet_pricing.dart';
 import '../models/checkout_exception.dart';
 import '../models/checkout_line_item.dart';
+import '../models/placed_order.dart';
 import '../utils/checkout_delivery.dart';
+import '../utils/checkout_request_fingerprint.dart';
+import '../utils/checkout_rpc_error_mapper.dart';
 import 'checkout_state.dart';
 
 export '../models/checkout_exception.dart';
 export '../models/checkout_line_item.dart';
+export '../models/placed_order.dart';
 
 /// Shared order data collected across the checkout flow, and the single
 /// place that writes an order into the same `orders` / `order_items` tables
@@ -441,7 +445,9 @@ class CheckoutCubit extends Cubit<CheckoutState> {
       }
       final intent = await _ensureIntent();
       final requestFingerprint = sha256
-          .convert(utf8.encode(_canonicalJson(params)))
+          .convert(
+            utf8.encode(CheckoutRequestFingerprint.canonicalJson(params)),
+          )
           .toString();
       final previousRequest = intent.unresolvedRequestFingerprint;
       if (previousRequest != null && previousRequest != requestFingerprint) {
@@ -568,7 +574,8 @@ class CheckoutCubit extends Cubit<CheckoutState> {
       rethrow;
     } on PostgrestException catch (error) {
       final intent = _intent;
-      if (intent != null && _isDefinitiveCreateOrderRejection(error)) {
+      if (intent != null &&
+          CheckoutRpcErrorMapper.isDefinitiveCreateOrderRejection(error)) {
         _intent = await _intentStore.markRejected(intent);
       }
       debugPrint(
@@ -579,14 +586,16 @@ class CheckoutCubit extends Cubit<CheckoutState> {
       // prices. Nothing is resubmitted here — the customer reviews the new
       // total and confirms again. The rejected RPC rolled back, so the same
       // checkout intent key can safely be reused with its corrected payload.
-      if (_isDefinitiveCreateOrderRejection(error) &&
+      if (CheckoutRpcErrorMapper.isDefinitiveCreateOrderRejection(error) &&
           error.message.toLowerCase().contains('price changed')) {
         throw CheckoutException(
           await _messageAfterPriceChange(),
           priceChanged: true,
         );
       }
-      throw CheckoutException(_checkoutMessage(error.message));
+      throw CheckoutException(
+        CheckoutRpcErrorMapper.customerMessage(error.message),
+      );
     } catch (e) {
       debugPrint('Checkout unexpected error: $e');
       throw CheckoutException(
@@ -657,32 +666,6 @@ class CheckoutCubit extends Cubit<CheckoutState> {
     return tracked;
   }
 
-  bool _isDefinitiveCreateOrderRejection(PostgrestException error) {
-    final message = error.message.trim().toLowerCase();
-    if (error.code == '42501') return message == 'authentication required';
-    if (error.code == 'P0001') {
-      return message == 'could not allocate an order code';
-    }
-    if (error.code != '22023') return false;
-    return const <String>{
-      'payment method is invalid',
-      'delivery date is required',
-      'delivery date is invalid',
-      'delivery address is required',
-      'order items are invalid',
-      'order item is invalid',
-      'order item quantity is invalid',
-      'order item product is invalid',
-      'item is no longer available',
-      'price changed while you were shopping',
-      'custom bouquet is invalid',
-      'custom bouquet quantity is invalid',
-      'custom bouquet component is invalid',
-      'custom bouquet flower is no longer available',
-      'custom bouquet has too many flowers',
-    }.contains(message);
-  }
-
   /// Reloads the catalog after `create_order` rejected a submission for a
   /// moved price and returns the message to show the customer.
   ///
@@ -747,74 +730,11 @@ class CheckoutCubit extends Cubit<CheckoutState> {
     r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
   );
 
-  String _checkoutMessage(String rawMessage) {
-    final message = rawMessage.toLowerCase();
-    // Two identical first submissions can race: the loser waits on the
-    // idempotency primary key and then finds no stored response when the
-    // winner's transaction rolled back. Nothing was ordered or charged, but
-    // the raw SQL message is meaningless to a customer.
-    if (message.contains('checkout submission record was not found')) {
-      return 'An earlier attempt for this exact order did not complete, so no '
-          'new order was created. Check your order history before trying '
-          'again.';
-    }
-    if (message.contains('price changed')) {
-      return 'Prices changed while you were shopping. Please review your '
-          'cart and place the order again.';
-    }
-    if (message.contains('no longer available')) {
-      return 'One of the items is no longer available. Please review your '
-          'cart and try again.';
-    }
-    if (message.contains('custom bouquet')) {
-      return 'Your custom bouquet could not be validated. Please rebuild it '
-          'and try again.';
-    }
-    if (message.contains('delivery address is required') ||
-        message.contains('delivery address is invalid') ||
-        message.contains('delivery_address')) {
-      return 'Please enter a valid delivery address and try again.';
-    }
-    if (message.contains('delivery date is required') ||
-        message.contains('delivery date is invalid') ||
-        message.contains('delivery_date')) {
-      return 'Please choose a valid delivery date and try again.';
-    }
-    if (message.contains('authentication') ||
-        message.contains('jwt') ||
-        message.contains('sign in')) {
-      return 'Please sign in to place an order';
-    }
-    if (message.contains('permission') ||
-        message.contains('policy') ||
-        message.contains('42501')) {
-      return 'You do not have permission to place this order. Please sign in again.';
-    }
-    if (message.contains('could not find the function') ||
-        message.contains('schema cache')) {
-      return 'Order creation service is not installed on the database. Please apply the latest database migration.';
-    }
-    return 'Could not place your order. Check your connection and try again.';
-  }
-
   /// Builds the `order_items` rows for the current draft. Exposed for tests;
   /// production code goes through [submitOrder].
   @visibleForTesting
   List<Map<String, dynamic>> buildItems() =>
       CheckoutOrderBuilder.buildOrderItems(state.source);
-
-  /// Canonical form is used only to ensure an unresolved intent is retried
-  /// with its original request. It never determines the idempotency key.
-  static String _canonicalJson(Object? value) {
-    if (value is Map) {
-      final keys = value.keys.map((key) => key.toString()).toList()..sort();
-      return '{${keys.map((key) => '${jsonEncode(key)}:${_canonicalJson(value[key])}').join(',')}}';
-    }
-    if (value is List) {
-      return '[${value.map(_canonicalJson).join(',')}]';
-    }
-    return jsonEncode(value);
-  }
 
   void _resetDraft({
     required String lastOrderId,
@@ -829,36 +749,4 @@ class CheckoutCubit extends Cubit<CheckoutState> {
       CheckoutState(lastOrderId: lastOrderId, lastOrderCode: lastOrderCode),
     );
   }
-}
-
-/// A just-created order, returned so card checkout can create its Paymob
-/// attempt without rebuilding the draft (which is cleared after insertion).
-class PlacedOrder {
-  const PlacedOrder({
-    required this.id,
-    required this.code,
-    required this.total,
-    required this.paymentMethod,
-    required this.ownerId,
-    this.receipt,
-    this.isRecovery = false,
-  });
-
-  final String id;
-  final String code;
-  final int total;
-  final String paymentMethod;
-  final String ownerId;
-  final CompletedCheckoutReceipt? receipt;
-  final bool isRecovery;
-
-  PlacedOrder copyWith({CompletedCheckoutReceipt? receipt}) => PlacedOrder(
-    id: id,
-    code: code,
-    total: total,
-    paymentMethod: paymentMethod,
-    ownerId: ownerId,
-    receipt: receipt ?? this.receipt,
-    isRecovery: isRecovery,
-  );
 }

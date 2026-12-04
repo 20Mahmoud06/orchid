@@ -3,15 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:ionicons/ionicons.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/constants/app_fonts.dart';
 import '../../../../core/router/app_routes.dart';
 import '../../../../shared/widgets/custom_app_bar.dart';
-import '../../../../shared/widgets/custom_button.dart';
-import '../../../../shared/widgets/custom_text.dart';
 import '../../../checkout/cubit/checkout_cubit.dart';
 import '../../../order/cubit/orders_cubit.dart';
 import '../../cubit/paymob_payment_cubit.dart';
@@ -20,6 +16,7 @@ import '../../data/paymob_payment_repository.dart';
 import '../../helpers/payment_result_helper.dart';
 import '../../models/paymob_payment.dart';
 import '../../widgets/status_card.dart';
+import '../../widgets/payment_result_views.dart';
 
 /// Dedicated post-payment return verification screen for online payments.
 ///
@@ -255,7 +252,10 @@ class _PaymentResultScreenState extends State<PaymentResultScreen>
       );
     }
     if (!_isOrderReferenceValid) {
-      return _buildInvalidOrderScaffold();
+      return PaymentResultInvalidOrderView(
+        onOrderHistory: _navOrderHistory,
+        onHome: _navHome,
+      );
     }
 
     return BlocConsumer<PaymobPaymentCubit, PaymobPaymentState>(
@@ -297,7 +297,7 @@ class _PaymentResultScreenState extends State<PaymentResultScreen>
                                   (state.isError ||
                                       state.message?.contains('access') ==
                                           true))
-                                _buildSignInRequiredCard()
+                                PaymentResultSignInCard(onSignIn: _navLogin)
                               else
                                 StatusCard(
                                   state: state,
@@ -306,7 +306,13 @@ class _PaymentResultScreenState extends State<PaymentResultScreen>
                                   timedOut: _timedOut,
                                 ),
                               SizedBox(height: 26.h),
-                              ..._buildActions(state),
+                              ...PaymentResultActions(
+                                state: state,
+                                userSignedIn: _isUserSignedIn,
+                                onCheckNow: _checkNow,
+                                onOrderHistory: _navOrderHistory,
+                                onHome: _navHome,
+                              ).build(),
                               SizedBox(height: 20.h),
                             ],
                           ),
@@ -321,341 +327,5 @@ class _PaymentResultScreenState extends State<PaymentResultScreen>
         );
       },
     );
-  }
-
-  Widget _buildInvalidOrderScaffold() {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 10.h),
-              child: Column(
-                children: [
-                  CustomAppBar.orchid(
-                    title: 'Payment Status',
-                    onBackPressed: _navHome,
-                  ),
-                  SizedBox(height: 20.h),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        children: [
-                          SizedBox(height: 12.h),
-                          Container(
-                            width: double.infinity,
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 22.w,
-                              vertical: 28.h,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.white,
-                              borderRadius: BorderRadius.circular(20.r),
-                              border: Border.all(
-                                color: AppColors.incrementButton,
-                                width: 1.w,
-                              ),
-                            ),
-                            child: Column(
-                              children: [
-                                Container(
-                                  width: 64.r,
-                                  height: 64.r,
-                                  decoration: const BoxDecoration(
-                                    color: AppColors.textFieldPink,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Icon(
-                                    Ionicons.alert_circle_outline,
-                                    size: 32.r,
-                                    color: AppColors.black,
-                                  ),
-                                ),
-                                SizedBox(height: 18.h),
-                                CustomText(
-                                  text: 'Order Not Found',
-                                  fontFamily: AppFonts.goudyOldStyle,
-                                  fontSize: 22.sp,
-                                  fontWeight: FontWeight.bold,
-                                  textColor: AppColors.black,
-                                  textAlign: TextAlign.center,
-                                ),
-                                SizedBox(height: 10.h),
-                                CustomText(
-                                  text:
-                                      'No valid order reference was provided in the return link. '
-                                      'Please check your order history to confirm your payment status.',
-                                  textColor: AppColors.textSecondary,
-                                  fontSize: 14.sp,
-                                  textAlign: TextAlign.center,
-                                ),
-                              ],
-                            ),
-                          ),
-                          SizedBox(height: 26.h),
-                          CustomButton(
-                            label: 'GO TO MY ORDERS',
-                            fontFamily: AppFonts.goudyOldStyle,
-                            fontSize: 18.sp,
-                            fontWeight: FontWeight.bold,
-                            textColor: AppColors.black,
-                            backgroundColor: AppColors.textFieldPink,
-                            height: 52.h,
-                            borderRadius: BorderRadius.circular(16.r),
-                            boxShadow: const [],
-                            onPressed: _navOrderHistory,
-                          ),
-                          SizedBox(height: 12.h),
-                          CustomButton(
-                            label: 'BACK TO HOME',
-                            fontFamily: AppFonts.goudyOldStyle,
-                            fontSize: 16.sp,
-                            fontWeight: FontWeight.bold,
-                            textColor: AppColors.black,
-                            backgroundColor: AppColors.white,
-                            height: 48.h,
-                            borderRadius: BorderRadius.circular(14.r),
-                            boxShadow: const [],
-                            onPressed: _navHome,
-                          ),
-                          SizedBox(height: 20.h),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSignInRequiredCard() {
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.symmetric(horizontal: 22.w, vertical: 28.h),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(20.r),
-        border: Border.all(color: AppColors.incrementButton, width: 1.w),
-      ),
-      child: Column(
-        children: [
-          Container(
-            width: 64.r,
-            height: 64.r,
-            decoration: const BoxDecoration(
-              color: AppColors.textFieldPink,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Ionicons.lock_closed_outline,
-              size: 32.r,
-              color: AppColors.black,
-            ),
-          ),
-          SizedBox(height: 18.h),
-          CustomText(
-            text: 'Sign In Required',
-            fontFamily: AppFonts.goudyOldStyle,
-            fontSize: 22.sp,
-            fontWeight: FontWeight.bold,
-            textColor: AppColors.black,
-            textAlign: TextAlign.center,
-          ),
-          SizedBox(height: 10.h),
-          CustomText(
-            text:
-                'Please sign in to view your order payment confirmation. '
-                'Your payment result will be available once you sign in.',
-            textColor: AppColors.textSecondary,
-            fontSize: 14.sp,
-            textAlign: TextAlign.center,
-          ),
-          SizedBox(height: 20.h),
-          CustomButton(
-            label: 'SIGN IN',
-            fontFamily: AppFonts.goudyOldStyle,
-            fontSize: 18.sp,
-            fontWeight: FontWeight.bold,
-            textColor: AppColors.black,
-            backgroundColor: AppColors.textFieldPink,
-            height: 52.h,
-            borderRadius: BorderRadius.circular(16.r),
-            boxShadow: const [],
-            onPressed: _navLogin,
-          ),
-        ],
-      ),
-    );
-  }
-
-  List<Widget> _buildActions(PaymobPaymentState state) {
-    if (state.phase == PaymobPaymentPhase.creating) {
-      return const [];
-    }
-
-    if (!_isUserSignedIn &&
-        (state.isError || state.message?.contains('access') == true)) {
-      return [
-        CustomButton(
-          label: 'BACK TO HOME',
-          fontFamily: AppFonts.goudyOldStyle,
-          fontSize: 16.sp,
-          fontWeight: FontWeight.bold,
-          textColor: AppColors.black,
-          backgroundColor: AppColors.white,
-          height: 48.h,
-          borderRadius: BorderRadius.circular(14.r),
-          boxShadow: const [],
-          onPressed: _navHome,
-        ),
-      ];
-    }
-
-    final quarantined = state.snapshot?.isQuarantined == true;
-    final reviewing =
-        state.snapshot?.needsReview == true ||
-        state.phase == PaymobPaymentPhase.needsReview;
-    final failed =
-        state.phase == PaymobPaymentPhase.failed ||
-        state.snapshot?.isFailed == true;
-    final terminal = state.snapshot?.isTerminalUnpaid == true;
-
-    if (quarantined || reviewing) {
-      return [
-        CustomButton(
-          label: 'CHECK AGAIN',
-          fontFamily: AppFonts.goudyOldStyle,
-          fontSize: 18.sp,
-          fontWeight: FontWeight.bold,
-          textColor: AppColors.black,
-          backgroundColor: AppColors.textFieldPink,
-          height: 52.h,
-          borderRadius: BorderRadius.circular(16.r),
-          boxShadow: const [],
-          onPressed: _checkNow,
-        ),
-        SizedBox(height: 12.h),
-        CustomButton(
-          label: 'VIEW IN ORDER HISTORY',
-          fontFamily: AppFonts.goudyOldStyle,
-          fontSize: 16.sp,
-          fontWeight: FontWeight.bold,
-          textColor: AppColors.black,
-          backgroundColor: AppColors.white,
-          height: 48.h,
-          borderRadius: BorderRadius.circular(14.r),
-          boxShadow: const [],
-          onPressed: _navOrderHistory,
-        ),
-        SizedBox(height: 12.h),
-        CustomButton(
-          label: 'BACK TO HOME',
-          fontFamily: AppFonts.goudyOldStyle,
-          fontSize: 16.sp,
-          fontWeight: FontWeight.bold,
-          textColor: AppColors.black,
-          backgroundColor: AppColors.white,
-          height: 48.h,
-          borderRadius: BorderRadius.circular(14.r),
-          boxShadow: const [],
-          onPressed: _navHome,
-        ),
-      ];
-    }
-
-    if (failed || terminal) {
-      return [
-        CustomButton(
-          label: 'VIEW IN ORDER HISTORY',
-          fontFamily: AppFonts.goudyOldStyle,
-          fontSize: 18.sp,
-          fontWeight: FontWeight.bold,
-          textColor: AppColors.black,
-          backgroundColor: AppColors.textFieldPink,
-          height: 52.h,
-          borderRadius: BorderRadius.circular(16.r),
-          boxShadow: const [],
-          onPressed: _navOrderHistory,
-        ),
-        SizedBox(height: 12.h),
-        CustomButton(
-          label: 'BACK TO HOME',
-          fontFamily: AppFonts.goudyOldStyle,
-          fontSize: 16.sp,
-          fontWeight: FontWeight.bold,
-          textColor: AppColors.black,
-          backgroundColor: AppColors.white,
-          height: 48.h,
-          borderRadius: BorderRadius.circular(14.r),
-          boxShadow: const [],
-          onPressed: _navHome,
-        ),
-      ];
-    }
-
-    if (state.phase == PaymobPaymentPhase.error) {
-      return [
-        CustomButton(
-          label: 'RETRY NOW',
-          fontFamily: AppFonts.goudyOldStyle,
-          fontSize: 18.sp,
-          fontWeight: FontWeight.bold,
-          textColor: AppColors.black,
-          backgroundColor: AppColors.textFieldPink,
-          height: 52.h,
-          borderRadius: BorderRadius.circular(16.r),
-          boxShadow: const [],
-          onPressed: _checkNow,
-        ),
-        SizedBox(height: 12.h),
-        CustomButton(
-          label: 'BACK TO HOME',
-          fontFamily: AppFonts.goudyOldStyle,
-          fontSize: 16.sp,
-          fontWeight: FontWeight.bold,
-          textColor: AppColors.black,
-          backgroundColor: AppColors.white,
-          height: 48.h,
-          borderRadius: BorderRadius.circular(14.r),
-          boxShadow: const [],
-          onPressed: _navHome,
-        ),
-      ];
-    }
-
-    // Default awaiting actions
-    return [
-      CustomButton(
-        label: 'CHECK NOW',
-        fontFamily: AppFonts.goudyOldStyle,
-        fontSize: 18.sp,
-        fontWeight: FontWeight.bold,
-        textColor: AppColors.black,
-        backgroundColor: AppColors.textFieldPink,
-        height: 52.h,
-        borderRadius: BorderRadius.circular(16.r),
-        boxShadow: const [],
-        onPressed: _checkNow,
-      ),
-      SizedBox(height: 12.h),
-      CustomButton(
-        label: 'BACK TO HOME',
-        fontFamily: AppFonts.goudyOldStyle,
-        fontSize: 16.sp,
-        fontWeight: FontWeight.bold,
-        textColor: AppColors.black,
-        backgroundColor: AppColors.white,
-        height: 48.h,
-        borderRadius: BorderRadius.circular(14.r),
-        boxShadow: const [],
-        onPressed: _navHome,
-      ),
-    ];
   }
 }

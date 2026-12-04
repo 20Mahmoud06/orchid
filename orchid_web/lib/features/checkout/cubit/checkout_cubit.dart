@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -16,7 +15,11 @@ import '../../bouquet/utils/bouquet_naming.dart';
 import '../data/custom_bouquet_pricing.dart';
 import '../data/checkout_intent_store.dart';
 import '../data/checkout_rpc_client.dart';
+import '../data/checkout_request_fingerprint.dart';
+import '../models/checkout_order_models.dart';
 import 'checkout_state.dart';
+
+export '../models/checkout_order_models.dart';
 
 /// Raised when an order cannot be placed; [message] is safe to show to the
 /// user.
@@ -27,24 +30,6 @@ class CheckoutException implements Exception {
 
   @override
   String toString() => message;
-}
-
-/// One line of the order being placed, in the shape the order summary renders:
-/// a photo, a name, the composition/message and the line price.
-class CheckoutLineItem {
-  const CheckoutLineItem({
-    required this.name,
-    required this.image,
-    required this.description,
-    required this.price,
-    required this.quantity,
-  });
-
-  final String name;
-  final String image;
-  final String description;
-  final int price;
-  final int quantity;
 }
 
 /// One line of the current draft, shared by the order summary
@@ -634,9 +619,7 @@ class CheckoutCubit extends Cubit<CheckoutState> {
         );
       }
       final intent = await _ensureIntent();
-      final requestFingerprint = sha256
-          .convert(utf8.encode(_canonicalJson(params)))
-          .toString();
+      final requestFingerprint = CheckoutRequestFingerprint.forParams(params);
       final previousRequest = intent.unresolvedRequestFingerprint;
       if (previousRequest != null && previousRequest != requestFingerprint) {
         throw CheckoutException(
@@ -966,19 +949,6 @@ class CheckoutCubit extends Cubit<CheckoutState> {
   static const String _customBouquetType = 'custom_bouquet';
   static const String _flowerType = 'flower';
 
-  /// Canonical form is used only to protect unresolved retries from changed
-  /// input. It never determines the idempotency key.
-  static String _canonicalJson(Object? value) {
-    if (value is Map) {
-      final keys = value.keys.map((key) => key.toString()).toList()..sort();
-      return '{${keys.map((key) => '${jsonEncode(key)}:${_canonicalJson(value[key])}').join(',')}}';
-    }
-    if (value is List) {
-      return '[${value.map(_canonicalJson).join(',')}]';
-    }
-    return jsonEncode(value);
-  }
-
   /// Plain cart products keep their catalog type when known, falling back to
   /// `flower` — both are valid values either way.
   String _productType(String productId) {
@@ -1001,36 +971,4 @@ class CheckoutCubit extends Cubit<CheckoutState> {
       CheckoutState(lastOrderId: lastOrderId, lastOrderCode: lastOrderCode),
     );
   }
-}
-
-/// A just-created order, returned so card checkout can create its Paymob
-/// attempt without rebuilding the draft (which is cleared after insertion).
-class PlacedOrder {
-  const PlacedOrder({
-    required this.id,
-    required this.code,
-    required this.total,
-    required this.paymentMethod,
-    required this.ownerId,
-    this.receipt,
-    this.isRecovery = false,
-  });
-
-  final String id;
-  final String code;
-  final int total;
-  final String paymentMethod;
-  final String ownerId;
-  final CompletedCheckoutReceipt? receipt;
-  final bool isRecovery;
-
-  PlacedOrder copyWith({CompletedCheckoutReceipt? receipt}) => PlacedOrder(
-    id: id,
-    code: code,
-    total: total,
-    paymentMethod: paymentMethod,
-    ownerId: ownerId,
-    receipt: receipt ?? this.receipt,
-    isRecovery: isRecovery,
-  );
 }
