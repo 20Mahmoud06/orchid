@@ -5,6 +5,8 @@ import '../../../../core/router/app_routes.dart';
 import '../../../payment/data/web_tab_close.dart';
 import '../../../payment/utils/payment_return_link.dart';
 import '../../cubit/auth_cubit.dart';
+import '../../recovery_flow_state.dart';
+import '../../utils/web_recovery_link.dart';
 import '../widgets/auth_web_ui.dart';
 
 /// Web replacement for the (mobile) splash screen: immediately resolves the
@@ -50,20 +52,35 @@ class _WebStartupGateState extends State<WebStartupGate> {
     }
     if (!mounted) return;
 
-    final route = switch (authRoute) {
-      'home' => AppRoutes.mainNav,
-      'completeProfile' => AppRoutes.completeProfile,
-      'forgotPassword' => AppRoutes.forgotPassword,
-      _ => AppRoutes.login,
-    };
+    // The link handler may already have installed the recovery screen while
+    // the remembered session was resolving. Never navigate over it.
+    if (RecoveryFlowState.instance.isScreenVisible) return;
+
+    final startupUri = widget.returnUri ?? Uri.base;
+    final recoveryRequested =
+        RecoveryFlowState.instance.isActive ||
+        WebRecoveryLink.isRecoveryRoute(startupUri);
+
+    final route = recoveryRequested
+        ? AppRoutes.resetPassword
+        : switch (authRoute) {
+            'home' => AppRoutes.mainNav,
+            'completeProfile' => AppRoutes.completeProfile,
+            'forgotPassword' => AppRoutes.forgotPassword,
+            _ => AppRoutes.login,
+          };
 
     // A payment provider returns the customer to the web origin with its own
     // query parameters. A signed-in customer goes straight to the verification
-    // screen; nothing in those parameters is treated as payment proof.
-    final returnRoute = PaymentReturnLink.routeFor(
-      widget.returnUri ?? Uri.base,
-      signedIn: authRoute == 'home',
-    );
+    // screen; nothing in those parameters is treated as payment proof. An
+    // in-progress password recovery always takes precedence.
+    final returnRoute = recoveryRequested
+        ? null
+        : PaymentReturnLink.routeFor(startupUri, signedIn: authRoute == 'home');
+
+    if (recoveryRequested) {
+      RecoveryFlowState.instance.screenShown();
+    }
 
     Navigator.of(
       context,

@@ -12,6 +12,7 @@ import '../../../../shared/widgets/custom_auth_text_field.dart';
 import '../../../../shared/widgets/custom_button.dart';
 import '../../../../shared/widgets/custom_text.dart';
 import '../../../../shared/widgets/orchid_brand_widget.dart';
+import '../../recovery_flow_state.dart';
 import '../widgets/auth_web_ui.dart';
 import '../widgets/reset_password_dialog.dart';
 import '../widgets/web/forgot_password_web_card.dart';
@@ -37,10 +38,19 @@ class ForgotPasswordScreen extends StatefulWidget {
   /// reset password dialog instead of the reset-link form.
   final bool recoveryMode;
 
+  /// Test seam for the password update. Production uses [AuthCubit.resetPassword].
+  final Future<void> Function(String newPassword)? onUpdatePassword;
+
+  /// Test seam for post-reset sign-out. Production uses
+  /// [AuthCubit.finishPasswordReset].
+  final Future<void> Function()? onFinishPasswordReset;
+
   const ForgotPasswordScreen({
     super.key,
     this.onBackPressed,
     this.recoveryMode = false,
+    this.onUpdatePassword,
+    this.onFinishPasswordReset,
   });
 
   @override
@@ -52,6 +62,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final _auth = AuthCubit.instance;
 
   late bool _isRecoveryMode;
+  int? _ownerGeneration;
   bool _isSending = false;
   String? _emailError;
 
@@ -60,6 +71,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     super.initState();
     _isRecoveryMode = widget.recoveryMode;
     if (_isRecoveryMode) {
+      // Direct navigation/refresh on /reset-password has no auth event to
+      // announce the flow, so the route itself keeps the state alive.
+      _ownerGeneration = RecoveryFlowState.instance.claimScreen();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _openResetPasswordDialog();
       });
@@ -68,6 +82,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   @override
   void dispose() {
+    if (_isRecoveryMode) {
+      RecoveryFlowState.instance.exit(_ownerGeneration);
+    }
     _emailController.dispose();
     super.dispose();
   }
@@ -115,7 +132,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   Future<void> _updatePassword(String newPassword) async {
-    await _auth.resetPassword(newPassword);
+    final update = widget.onUpdatePassword ?? _auth.resetPassword;
+    await update(newPassword);
   }
 
   Future<void> _openResetPasswordDialog() async {
@@ -131,7 +149,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   Future<void> _finishPasswordReset() async {
-    await _auth.finishPasswordReset();
+    final finish = widget.onFinishPasswordReset ?? _auth.finishPasswordReset;
+    await finish();
+    RecoveryFlowState.instance.exit(_ownerGeneration);
     if (!mounted) return;
     _showMessage(
       'password updated successfully, please login with your new password',

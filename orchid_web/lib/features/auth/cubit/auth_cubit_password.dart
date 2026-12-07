@@ -57,7 +57,9 @@ mixin _AuthPasswordOps on _AuthCubitBase {
     try {
       await _supabase.auth.resetPasswordForEmail(
         email.trim(),
-        redirectTo: 'com.example.orchid://reset-password/',
+        // Web links must return to the browser app. The native custom scheme
+        // is only for orchid_mobile and would not open a Flutter Web route.
+        redirectTo: webPasswordRecoveryRedirect,
       );
     } on AuthException catch (e) {
       throw _resolveAuthError(e);

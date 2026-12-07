@@ -12,6 +12,7 @@ import '../data/auth_account_service.dart';
 import '../data/models/user_profile_model.dart';
 import '../data/profile_image_service.dart';
 import '../utils/auth_error_resolver.dart';
+import '../utils/web_recovery_link.dart';
 import 'auth_results.dart';
 import 'auth_state.dart';
 

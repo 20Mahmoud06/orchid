@@ -5,6 +5,9 @@ abstract class AppRoutes {
   static const String signup = '/signup';
   static const String completeProfile = '/complete-profile';
   static const String forgotPassword = '/forgot-password';
+
+  /// Web-only password-recovery route opened by reset-email links.
+  static const String resetPassword = '/reset-password';
   static const String mainNav = '/main-nav';
   static const String profile = '/profile';
   static const String editProfile = '/edit-profile';

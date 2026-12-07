@@ -6,9 +6,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/app_keys.dart';
 import '../../core/router/app_routes.dart';
 import '../../shared/widgets/app_snack_bar.dart';
-import 'view/screens/forgot_password_screen.dart';
+import 'recovery_flow_state.dart';
+import 'utils/web_recovery_link.dart';
 
-/// App-lifetime handler for password reset deep links.
+/// App-lifetime handler for password reset links.
 ///
 /// Initialized once from `main()` so the app keeps reacting to
 /// `passwordRecovery` auth events no matter which screen is on top. Navigation
@@ -20,12 +21,16 @@ class RecoveryLinkHandler {
 
   StreamSubscription<AuthState>? _subscription;
 
-  /// Guards against duplicate navigation when more than one
-  /// `passwordRecovery` event is emitted for the same session.
-  bool _active = false;
-
   /// Starts listening for auth events. Safe to call multiple times.
   void init() {
+    // A recovery link opened directly already lands on /reset-password because
+    // Flutter Web uses the URL hash as the initial route. Mark the flow before
+    // subscribing so the replayed passwordRecovery event does not push a
+    // second recovery screen on top of the one the router is about to build.
+    if (WebRecoveryLink.isRecoveryRoute(Uri.base)) {
+      RecoveryFlowState.instance.begin();
+    }
+
     _subscription ??= Supabase.instance.client.auth.onAuthStateChange.listen(
       _onAuthStateChange,
       onError: _onAuthError,
@@ -35,14 +40,25 @@ class RecoveryLinkHandler {
   void _onAuthStateChange(AuthState state) {
     if (state.event == AuthChangeEvent.signedOut) {
       // Recovery (or any other) flow is finished; allow the next link to work.
-      _active = false;
+      RecoveryFlowState.instance.exit();
       return;
     }
 
-    if (state.event != AuthChangeEvent.passwordRecovery || _active) return;
+    if (state.event != AuthChangeEvent.passwordRecovery) return;
+    if (RecoveryFlowState.instance.isActive) return;
 
-    _active = true;
+    RecoveryFlowState.instance.begin();
     _pushRecoveryScreen();
+  }
+
+  @visibleForTesting
+  void debugHandlePasswordRecovery() {
+    _onAuthStateChange(AuthState(AuthChangeEvent.passwordRecovery, null));
+  }
+
+  @visibleForTesting
+  void debugHandleSignedOut() {
+    _onAuthStateChange(AuthState(AuthChangeEvent.signedOut, null));
   }
 
   void _onAuthError(Object error, StackTrace stackTrace) {
@@ -56,6 +72,8 @@ class RecoveryLinkHandler {
   }
 
   void _pushRecoveryScreen() {
+    if (RecoveryFlowState.instance.isScreenVisible) return;
+
     final navigator = navigatorKey.currentState;
     if (navigator == null) {
       WidgetsBinding.instance.addPostFrameCallback(
@@ -63,9 +81,14 @@ class RecoveryLinkHandler {
       );
       return;
     }
-    navigator.pushNamed(
-      AppRoutes.forgotPassword,
-      arguments: const ForgotPasswordScreenArgs(recoveryMode: true),
+
+    // Recovery owns the whole stack: startup may still be resolving its
+    // remembered-session route underneath, and must not be able to pop the
+    // recovery screen once it has opened.
+    RecoveryFlowState.instance.screenShown();
+    navigator.pushNamedAndRemoveUntil(
+      AppRoutes.resetPassword,
+      (route) => false,
     );
   }
 

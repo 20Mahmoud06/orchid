@@ -78,6 +78,7 @@ class WebHomeButtonLayer extends StatelessWidget {
     AppRoutes.login,
     AppRoutes.signup,
     AppRoutes.forgotPassword,
+    AppRoutes.resetPassword,
     AppRoutes.completeProfile,
     AppRoutes.mainNav,
     AppRoutes.paymentReturn,

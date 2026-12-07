@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ORCHID/core/router/app_routes.dart';
+import 'package:ORCHID/features/auth/recovery_flow_state.dart';
 import 'package:ORCHID/features/auth/view/screens/web_startup_gate.dart';
 import 'package:ORCHID/features/payment/data/web_tab_close.dart';
 
@@ -18,10 +19,12 @@ void main() {
   setUp(() {
     replacedBrowserRoutes = <String>[];
     returnUrlReplacementOverride = replacedBrowserRoutes.add;
+    RecoveryFlowState.instance.reset();
   });
 
   tearDown(() {
     returnUrlReplacementOverride = null;
+    RecoveryFlowState.instance.reset();
   });
 
   Future<void> pumpGate(
@@ -33,6 +36,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        key: UniqueKey(),
         home: WebStartupGate(authStateResolver: authState, returnUri: uri),
         onGenerateRoute: (settings) {
           pushedRoutes.add(settings.name);
@@ -187,4 +191,89 @@ void main() {
 
     expect(pushedRoutes, [AppRoutes.login]);
   });
+
+  testWidgets(
+    'session restoration keeps an active recovery flow on the recovery route',
+    (tester) async {
+      RecoveryFlowState.instance.begin();
+
+      await pumpGate(
+        tester,
+        uri: Uri.parse('$_origin/'),
+        authState: () async => 'home',
+      );
+
+      expect(pushedRoutes, [AppRoutes.resetPassword]);
+      expect(replacedBrowserRoutes, isEmpty);
+    },
+  );
+
+  testWidgets('startup leaves an already-open recovery screen untouched', (
+    tester,
+  ) async {
+    RecoveryFlowState.instance.screenShown();
+
+    await pumpGate(
+      tester,
+      uri: Uri.parse('$_origin/'),
+      authState: () async => 'home',
+    );
+
+    expect(pushedRoutes, isEmpty);
+  });
+
+  testWidgets('a recovery callback URL wins over the resolved login route', (
+    tester,
+  ) async {
+    await pumpGate(
+      tester,
+      uri: Uri.parse('$_origin/?code=one-time-code#/reset-password'),
+      authState: () async => 'login',
+    );
+
+    expect(pushedRoutes, [AppRoutes.resetPassword]);
+  });
+
+  testWidgets('an ordinary signed-out visit still opens login', (tester) async {
+    await pumpGate(
+      tester,
+      uri: Uri.parse('$_origin/'),
+      authState: () async => 'login',
+    );
+
+    expect(pushedRoutes, [AppRoutes.login]);
+  });
+
+  testWidgets(
+    'after recovery is cleared, login home and payment routing stay unchanged',
+    (tester) async {
+      RecoveryFlowState.instance.claimScreen();
+      RecoveryFlowState.instance.exit();
+
+      await pumpGate(
+        tester,
+        uri: Uri.parse('$_origin/'),
+        authState: () async => 'login',
+      );
+      expect(pushedRoutes, [AppRoutes.login]);
+
+      await pumpGate(
+        tester,
+        uri: Uri.parse('$_origin/'),
+        authState: () async => 'home',
+      );
+      expect(pushedRoutes, [AppRoutes.mainNav]);
+      expect(replacedBrowserRoutes, isEmpty);
+
+      await pumpGate(
+        tester,
+        uri: Uri.parse('$_origin/?order_id=$_orderId'),
+        authState: () async => 'home',
+      );
+      expect(
+        pushedRoutes.single,
+        '${AppRoutes.paymentResult}?order_id=$_orderId',
+      );
+    },
+  );
 }

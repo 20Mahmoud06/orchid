@@ -104,6 +104,17 @@ abstract class AppRouter {
           ),
         );
 
+      case AppRoutes.resetPassword:
+        // Dedicated Web recovery route: initial route arguments are not
+        // available from a browser refresh, so recovery mode is implicit.
+        return MaterialPageRoute(
+          settings: settings,
+          builder: (context) => ForgotPasswordScreen(
+            recoveryMode: true,
+            onBackPressed: () => Navigator.maybePop(context),
+          ),
+        );
+
       case AppRoutes.mainNav:
         return MaterialPageRoute(
           settings: settings,
